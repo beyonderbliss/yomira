@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.source.health
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.core.content.getSystemService
 import dev.zacsweers.metro.AppScope
@@ -28,11 +29,12 @@ class AndroidNetworkContextProvider(
 
     override fun snapshot(): NetworkContextSnapshot {
         val dohProviderId = networkPreferences.dohProvider.get().toDohProviderId()
-        val connectivityManager = context.getSystemService<android.net.ConnectivityManager>()
+        val connectivityManager = context.getSystemService<ConnectivityManager>()
 
         val capabilities = runCatching {
-            val activeNetwork = connectivityManager?.activeNetwork ?: return@runCatching null
-            connectivityManager.getNetworkCapabilities(activeNetwork)
+            val manager = connectivityManager ?: return@runCatching null
+            val activeNetwork = manager.activeNetwork ?: return@runCatching null
+            manager.getNetworkCapabilities(activeNetwork)
         }.getOrNull()
 
         if (capabilities == null) {
