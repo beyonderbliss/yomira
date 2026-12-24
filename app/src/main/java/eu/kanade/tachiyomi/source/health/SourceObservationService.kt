@@ -1,0 +1,118 @@
+package eu.kanade.tachiyomi.source.health
+
+import kotlinx.coroutines.CancellationException
+import tachiyomi.domain.source.health.CacheContext
+import tachiyomi.domain.source.health.NetworkContextProvider
+import tachiyomi.domain.source.health.ObservationOrigin
+import tachiyomi.domain.source.health.SourceFailureClass
+import tachiyomi.domain.source.health.SourceHealthEvent
+import tachiyomi.domain.source.health.SourceObservation
+import tachiyomi.domain.source.health.SourceObservationRepository
+import tachiyomi.domain.source.health.SourceOperation
+import tachiyomi.domain.source.health.SourceOperationOutcome
+import java.util.UUID
+
+/**
+ * Coordinates event creation, network-context capture, and local persistence.
+ *
+ * Observation is best-effort: storage or context collection errors never
+ * propagate into the source/reader operation. Coroutine cancellation is
+ * deliberately preserved.
+ */
+class SourceObservationService(
+    private val repository: SourceObservationRepository,
+    private val networkContextProvider: NetworkContextProvider,
+) : SourceObservation {
+
+    /**
+     * Create and persist an event with generated identifiers and timestamp.
+     * Supply the same [correlationId] for operations belonging to one flow.
+     */
+    suspend fun observe(
+        operation: SourceOperation,
+        outcome: SourceOperationOutcome,
+        origin: ObservationOrigin,
+        sourceId: Long? = null,
+        extensionId: String? = null,
+        correlationId: String = newId(),
+        durationMs: Long? = null,
+        failureClass: SourceFailureClass? = null,
+        httpStatusCode: Int? = null,
+        exceptionType: String? = null,
+        cacheContext: CacheContext? = null,
+        attemptNumber: Int = 1,
+    ) {
+        val networkContext = if (origin == ObservationOrigin.NETWORK) {
+            captureNetworkContext()
+        } else {
+            null
+        }
+
+        val event = SourceHealthEvent(
+            eventId = newId(),
+            correlationId = correlationId,
+            sourceId = sourceId,
+            extensionId = extensionId,
+            operation = operation,
+            occurredAtEpochMs = System.currentTimeMillis(),
+            durationMs = durationMs,
+            outcome = outcome,
+            failureClass = failureClass,
+            httpStatusCode = httpStatusCode,
+            exceptionType = exceptionType,
+            networkContext = networkContext,
+            cacheContext = cacheContext,
+            attemptNumber = attemptNumber,
+            origin = origin,
+        )
+
+        persistSafely(event)
+    }
+
+    override suspend fun record(event: SourceHealthEvent) {
+        val enrichedEvent = if (
+            event.origin == ObservationOrigin.NETWORK &&
+            event.networkContext == null
+        ) {
+            event.copy(networkContext = captureNetworkContext())
+        } else {
+            event
+        }
+
+        persistSafely(enrichedEvent)
+    }
+
+    /**
+     * Apply the local retention policy. Call once during app startup without
+     * blocking the main thread.
+     */
+    suspend fun initialize() {
+        try {
+            repository.prune(System.currentTimeMillis())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Diagnostics maintenance must never prevent app startup.
+        }
+    }
+
+    private fun captureNetworkContext() = try {
+        networkContextProvider.snapshot()
+    } catch (_: Exception) {
+        null
+    }
+
+    private suspend fun persistSafely(event: SourceHealthEvent) {
+        try {
+            repository.record(event)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Source observation is deliberately non-blocking for core flows.
+        }
+    }
+
+    private companion object {
+        fun newId(): String = UUID.randomUUID().toString()
+    }
+}
