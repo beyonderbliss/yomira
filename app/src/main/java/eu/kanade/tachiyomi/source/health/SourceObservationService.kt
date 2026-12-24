@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.source.health
 
 import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CancellationException
@@ -24,6 +25,7 @@ import java.util.UUID
  */
 @Inject
 @SingleIn(AppScope::class)
+@ContributesBinding(AppScope::class)
 class SourceObservationService(
     private val repository: SourceObservationRepository,
     private val networkContextProvider: NetworkContextProvider,
