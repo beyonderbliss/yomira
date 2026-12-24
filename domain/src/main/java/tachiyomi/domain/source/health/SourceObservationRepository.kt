@@ -12,5 +12,13 @@ interface SourceObservationRepository {
 
     suspend fun recordBatch(events: List<SourceHealthEvent>)
 
+    suspend fun getRecent(limit: Long): List<SourceHealthEvent>
+
+    /**
+     * Apply the implementation's local retention policy using the supplied
+     * current Unix epoch timestamp in milliseconds.
+     */
+    suspend fun prune(nowEpochMs: Long)
+
     suspend fun clearAll()
 }

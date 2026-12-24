@@ -1,0 +1,103 @@
+import kotlin.Boolean;
+
+CREATE TABLE source_health_event(
+    event_id TEXT NOT NULL PRIMARY KEY,
+    correlation_id TEXT NOT NULL,
+    source_id INTEGER,
+    extension_id TEXT,
+
+    operation TEXT NOT NULL,
+    occurred_at_epoch_ms INTEGER NOT NULL,
+    duration_ms INTEGER,
+
+    outcome TEXT NOT NULL,
+    failure_class TEXT,
+
+    http_status_code INTEGER,
+    exception_type TEXT,
+
+    network_transport TEXT,
+    is_vpn_active INTEGER AS Boolean,
+    is_network_validated INTEGER AS Boolean,
+    is_doh_configured INTEGER AS Boolean,
+    doh_provider_id TEXT,
+
+    cache_used INTEGER AS Boolean,
+    cache_hit INTEGER AS Boolean,
+
+    attempt_number INTEGER NOT NULL,
+    origin TEXT NOT NULL
+);
+
+CREATE INDEX source_health_event_occurred_at_index
+ON source_health_event(occurred_at_epoch_ms);
+
+CREATE INDEX source_health_event_correlation_id_index
+ON source_health_event(correlation_id);
+
+CREATE INDEX source_health_event_source_operation_index
+ON source_health_event(source_id, operation, occurred_at_epoch_ms);
+
+insertEvent:
+INSERT INTO source_health_event(
+    event_id, correlation_id, source_id, extension_id,
+    operation, occurred_at_epoch_ms, duration_ms,
+    outcome, failure_class,
+    http_status_code, exception_type,
+    network_transport, is_vpn_active, is_network_validated,
+    is_doh_configured, doh_provider_id,
+    cache_used, cache_hit,
+    attempt_number, origin
+)
+VALUES (
+    :eventId, :correlationId, :sourceId, :extensionId,
+    :operation, :occurredAtEpochMs, :durationMs,
+    :outcome, :failureClass,
+    :httpStatusCode, :exceptionType,
+    :networkTransport, :isVpnActive, :isNetworkValidated,
+    :isDohConfigured, :dohProviderId,
+    :cacheUsed, :cacheHit,
+    :attemptNumber, :origin
+);
+
+getRecentEvents:
+SELECT
+    event_id AS eventId,
+    correlation_id AS correlationId,
+    source_id AS sourceId,
+    extension_id AS extensionId,
+    operation,
+    occurred_at_epoch_ms AS occurredAtEpochMs,
+    duration_ms AS durationMs,
+    outcome,
+    failure_class AS failureClass,
+    http_status_code AS httpStatusCode,
+    exception_type AS exceptionType,
+    network_transport AS networkTransport,
+    is_vpn_active AS isVpnActive,
+    is_network_validated AS isNetworkValidated,
+    is_doh_configured AS isDohConfigured,
+    doh_provider_id AS dohProviderId,
+    cache_used AS cacheUsed,
+    cache_hit AS cacheHit,
+    attempt_number AS attemptNumber,
+    origin
+FROM source_health_event
+ORDER BY occurred_at_epoch_ms DESC
+LIMIT :limit;
+
+deleteOlderThan:
+DELETE FROM source_health_event
+WHERE occurred_at_epoch_ms < :cutoffEpochMs;
+
+deleteExcessEvents:
+DELETE FROM source_health_event
+WHERE event_id IN (
+    SELECT event_id
+    FROM source_health_event
+    ORDER BY occurred_at_epoch_ms DESC
+    LIMIT -1 OFFSET :maxEvents
+);
+
+deleteAllEvents:
+DELETE FROM source_health_event;
