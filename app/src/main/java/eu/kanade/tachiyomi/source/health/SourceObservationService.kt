@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.source.health
 
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.source.health.CacheContext
 import tachiyomi.domain.source.health.NetworkContextProvider
@@ -19,6 +22,8 @@ import java.util.UUID
  * propagate into the source/reader operation. Coroutine cancellation is
  * deliberately preserved.
  */
+@Inject
+@SingleIn(AppScope::class)
 class SourceObservationService(
     private val repository: SourceObservationRepository,
     private val networkContextProvider: NetworkContextProvider,
