@@ -3,7 +3,7 @@
 **Version:** 1.0  
 **Status:** Architecture baseline  
 **Scope:** Source Observation, Network Context, Health Assessment, and Source Caretaker  
-**Implementation status:** Observation foundation and deterministic Source Health Evaluator v1 are partially implemented. This document remains the normative target; unimplemented integration points are not implied to be complete.
+**Implementation status:** The observation foundation and deterministic Source Health Evaluator v1 are partially implemented on `integration/yomira-branch-reconciliation`; these changes are not integrated into `main`. This document records the normative contract and branch-scoped implementation evidence. Unimplemented integration points are not implied to be complete.
 
 ## 1. Purpose
 
