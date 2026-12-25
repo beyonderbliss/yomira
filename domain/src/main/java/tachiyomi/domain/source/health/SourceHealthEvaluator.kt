@@ -161,19 +161,34 @@ class SourceHealthEvaluator(
             else -> SourceHealthStatus.UNKNOWN
         }
 
-        val confidence = when {
-            stale -> SourceHealthConfidence.LOW
-            status == SourceHealthStatus.SOURCE_FAILURE && deterministicFailures.size >= 4 ->
+        val confidence = when (status) {
+            SourceHealthStatus.HEALTHY -> when {
+                successes.size >= 3 -> SourceHealthConfidence.HIGH
+                successes.size >= 2 -> SourceHealthConfidence.MEDIUM
+                else -> SourceHealthConfidence.LOW
+            }
+            SourceHealthStatus.SOURCE_FAILURE -> if (deterministicFailures.size >= 4) {
                 SourceHealthConfidence.HIGH
-            status == SourceHealthStatus.SOURCE_FAILURE -> SourceHealthConfidence.MEDIUM
-            status == SourceHealthStatus.NETWORK_RESTRICTED && ordered.size >= 3 ->
+            } else {
+                SourceHealthConfidence.MEDIUM
+            }
+            SourceHealthStatus.NETWORK_RESTRICTED -> if (ordered.size >= 3) {
                 SourceHealthConfidence.HIGH
-            status == SourceHealthStatus.NETWORK_RESTRICTED -> SourceHealthConfidence.MEDIUM
-            ordered.size >= 3 && (successes.isNotEmpty() || failures.isNotEmpty()) ->
-                SourceHealthConfidence.HIGH
-            ordered.size >= 2 -> SourceHealthConfidence.MEDIUM
-            else -> SourceHealthConfidence.LOW
-        }
+            } else {
+                SourceHealthConfidence.MEDIUM
+            }
+            SourceHealthStatus.CHALLENGE_PROTECTED -> when {
+                challengeCount >= 3 -> SourceHealthConfidence.HIGH
+                challengeCount >= 2 -> SourceHealthConfidence.MEDIUM
+                else -> SourceHealthConfidence.LOW
+            }
+            SourceHealthStatus.DEGRADED -> if (ordered.size >= 2) {
+                SourceHealthConfidence.MEDIUM
+            } else {
+                SourceHealthConfidence.LOW
+            }
+            SourceHealthStatus.UNKNOWN -> SourceHealthConfidence.LOW
+        }.let { if (stale) SourceHealthConfidence.LOW else it }
 
         val reasons = buildList {
             if (stale) add(REASON_STALE)
