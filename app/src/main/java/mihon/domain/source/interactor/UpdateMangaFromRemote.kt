@@ -113,7 +113,11 @@ class UpdateMangaFromRemote(
                                 extensionId = chapterExtensionId,
                                 correlationId = chapterCorrelationId,
                                 durationMs = System.currentTimeMillis() - startedAt,
-                                failureClass = if (emptyResult) SourceFailureClass.EMPTY_RESULT else null,
+                                failureClass = if (emptyResult) {
+                                    SourceFailureClass.EMPTY_RESULT
+                                } else {
+                                    null
+                                },
                             )
                         }
                     } catch (e: Throwable) {
