@@ -34,7 +34,7 @@ jobs:
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
 
       - name: Set up JDK
-        uses: actions/setup-java@d137f4f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        uses: actions/setup-java@v6.3.0 # v6.3.0
         with:
           java-version-file: .github/.java-version
           distribution: temurin
