@@ -341,10 +341,23 @@ Audit scope: current implementation on `integration/yomira-branch-reconciliation
 | Image cache read/write | `ChapterCache.getImageFile()` and `putImage()` record cache outcomes. | **Observed** |
 | `image_decode` | Pager and webtoon page holders report local decode/processing failures through `ReaderViewModel.observeImageDecodeFailure()`. | **Partial** — failure-only; no success event is emitted. |
 | Cached image stream read | Pager and webtoon holders report a local stream-read failure as `IMAGE_CACHE_READ` / `CACHE_FAILURE`. | **Observed** |
-| `manga_search` | Global search calls `Source.getSearchManga()` in `SearchViewModel`; source browse uses `SourceSearchPagingSource`. Neither path emits an observation. Popular/latest listings also have no dedicated operation identifier. | **Missing** |
-| `manga_details` | `UpdateMangaFromRemote` obtains and consumes `update.manga()` without a details observation. | **Missing** |
+| `manga_search` | Global search observes `Source.getSearchManga()` in `SearchViewModel`; source browse observes each `SourceSearchPagingSource` page request. Empty result pages are recorded as successful completed searches; generated `NoResultsException` is not recorded as a failure. Popular/latest listings remain outside this operation. | **Observed** |
+| `manga_details` | `UpdateMangaFromRemote` wraps `update.manga()` with success/failure observation, source ID, extension package when loaded, duration, and normalized failure metadata. | **Observed** |
 | `extension_load` | `ExtensionManager.loadExtensions()` updates existing loaded/not-loaded state flows, but does not emit `EXTENSION_LOAD` events. | **Missing** |
 | `repository_fetch` | Extension-store fetches flow through `ExtensionStoreRepositoryImpl` / `ExtensionStoreService`; no `REPOSITORY_FETCH` event is emitted. | **Missing** |
+
+#### 11.2 Source search and manga details instrumentation — 2026-12-25
+
+Implemented at the existing Mihon operation boundaries:
+
+- Global search records one `MANGA_SEARCH` event per source attempt. It does not persist the search text or filters.
+- Source browse records one `MANGA_SEARCH` event per requested page. Popular/latest listings are intentionally not mislabeled as search.
+- A completed empty search response is a successful operation. The paging layer may still return its existing `NoResultsException` to preserve UI behavior; that sentinel is not classified as a source failure.
+- Cancellation is rethrown and is not recorded as a failure. Existing paging error results and global-search error UI remain unchanged.
+- `UpdateMangaFromRemote` records `MANGA_DETAILS` around `update.manga()`. This operation is observed even when `updateDetails` is false because Mihon still calls the method to obtain remote memo/details data.
+- The `source.getMangaUpdate(...)` factory call remains outside both wrappers. Its contract may eagerly perform more than one operation, so attributing an eager exception specifically to details or chapter-list would be misleading. `CHAPTER_LIST` continues to observe only `update.chapters()`.
+
+The new observers make no extra network requests. Source identity is retained; the extension package is attached where the existing `ExtensionManager` can resolve it. Failure classification uses the existing normalized taxonomy. No query text, filter values, request/response bodies, or private URLs are stored.
 
 #### Coverage boundaries and interpretation
 
@@ -356,7 +369,7 @@ Audit scope: current implementation on `integration/yomira-branch-reconciliation
 
 #### Audit conclusion
 
-The reader pipeline has the strongest coverage: live page-list, image URL, image download, cache stages, and image-processing failures are already observed. The highest-value source-operation gaps are `manga_search` and `manga_details`. Extension loading and repository retrieval are separate follow-up coverage gaps; they should be addressed at their existing manager/repository boundaries, not by expanding the reader pipeline or replacing Mihon state management.
+The reader pipeline has the strongest coverage: live page-list, image URL, image download, cache stages, and image-processing failures are already observed. `manga_search` and `manga_details` are now instrumented at their existing call boundaries. Remaining coverage gaps include extension loading and repository retrieval; these should be addressed at their existing manager/repository boundaries, not by expanding the reader pipeline or replacing Mihon state management.
 
 ## 12. Acceptance criteria
 
