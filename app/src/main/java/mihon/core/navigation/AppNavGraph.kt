@@ -40,6 +40,7 @@ import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.manga.notes.MangaNotesScreen
 import eu.kanade.tachiyomi.ui.manga.track.TrackInfoDialog
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
+import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.ui.stats.StatsScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
@@ -51,6 +52,9 @@ import mihon.feature.upcoming.UpcomingScreen
 fun EntryProviderScope<NavKey>.appEntries() {
     entry<HomeRoute> {
         HomeScreen()
+    }
+    entry<HistoryRoute> {
+        HistoryTab()
     }
     entry<DeepLinkRoute> { route ->
         DeepLinkScreen(route.query)
