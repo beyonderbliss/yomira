@@ -1,0 +1,102 @@
+name: Yomira Development Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_checks:
+        description: "Run formatting, unit tests, and SQLDelight migration checks before building"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: yomira-development-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Yomira Debug (ARM64)
+    runs-on: ubuntu-26.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Configure persistent Yomira debug signing
+        shell: bash
+        env:
+          YOMIRA_DEBUG_KEYSTORE_BASE64: ${{ secrets.YOMIRA_DEBUG_KEYSTORE_BASE64 }}
+          YOMIRA_DEBUG_STORE_PASSWORD: ${{ secrets.YOMIRA_DEBUG_STORE_PASSWORD }}
+          YOMIRA_DEBUG_KEY_ALIAS: ${{ secrets.YOMIRA_DEBUG_KEY_ALIAS }}
+          YOMIRA_DEBUG_KEY_PASSWORD: ${{ secrets.YOMIRA_DEBUG_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          for name in YOMIRA_DEBUG_KEYSTORE_BASE64 YOMIRA_DEBUG_STORE_PASSWORD YOMIRA_DEBUG_KEY_ALIAS YOMIRA_DEBUG_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing repository secret: $name"
+              exit 1
+            fi
+          done
+
+          KEYSTORE_PATH="$RUNNER_TEMP/yomira-debug.keystore"
+          printf '%s' "$YOMIRA_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+
+          {
+            printf 'storeFile=%s\n' "$KEYSTORE_PATH"
+            printf 'storePassword=%s\n' "$YOMIRA_DEBUG_STORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$YOMIRA_DEBUG_KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$YOMIRA_DEBUG_KEY_PASSWORD"
+          } > keystore.properties
+
+      - name: Run optional validation checks
+        if: inputs.run_checks
+        run: ./gradlew spotlessCheck testDebugUnitTest verifySqlDelightMigration
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug -Pdist=ci
+
+      - name: Prepare ARM64 artifact and build metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APK_SOURCE="app/build/outputs/apk/debug/app-arm64-v8a-debug.apk"
+          test -f "$APK_SOURCE"
+
+          mkdir -p dist
+          cp "$APK_SOURCE" dist/yomira-debug-arm64.apk
+
+          cat > dist/build-info.txt <<EOF
+          Project: Yomira
+          Channel: development
+          Variant: debug
+          Application ID: app.yomira.dev
+          Architecture: arm64-v8a
+          Commit: $GITHUB_SHA
+          Run: $GITHUB_RUN_ID
+          Build URL: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          EOF
+
+          sha256sum dist/yomira-debug-arm64.apk > dist/SHA256SUMS.txt
+
+      - name: Upload Yomira debug artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: yomira-debug-${{ github.run_number }}-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
