@@ -1,15 +1,6 @@
 name: Build & Test
 on:
   pull_request:
-    paths:
-      - '**'
-      - '!**.md'
-      - '!fastlane/**'
-      - '!i18n/src/commonMain/moko-resources/**/strings.xml'
-      - '!i18n/src/commonMain/moko-resources/**/plurals.xml'
-      - 'i18n/src/commonMain/moko-resources/base/strings.xml'
-      - 'i18n/src/commonMain/moko-resources/base/plurals.xml'
-  push:
     branches:
       - main
     paths:
@@ -30,7 +21,7 @@ permissions:
 
 jobs:
   build:
-    name: Build & Test App
+    name: PR Code Validation
     runs-on: 'ubuntu-26.04'
 
     steps:

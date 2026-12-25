@@ -1,18 +1,18 @@
-name: Yomira Domain Validation
+name: Yomira Integration Check
 
 on:
   workflow_dispatch:
 
 concurrency:
-  group: yomira-domain-validation-${{ github.ref }}
+  group: yomira-integration-check-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  domain-tests:
-    name: Yomira Integration Check
+  integration-check:
+    name: Repository Integration Check
     runs-on: ubuntu-26.04
     timeout-minutes: 60
 

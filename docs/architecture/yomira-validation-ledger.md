@@ -1,28 +1,29 @@
 # Yomira Validation Ledger
 
-**Purpose:** One simple reference for deciding which GitHub Actions result matters at each stage.
-**Protocol:** Follow [YCP](yomira-collaboration-protocol.md). This document defines validation policy; it is not a live mirror of GitHub Actions.
+**Purpose:** Identify which validation result counts at each project stage.
+**Policy:** Follow [Yomira Collaboration Protocol](yomira-collaboration-protocol.md), section 7.1. This ledger explains evidence; GitHub Actions remains the source of live run status.
 
 ## The rule
 
-A stage is validated when its required check passes on the exact commit being evaluated.
+A stage is validated only when its required check passes on the exact commit being evaluated.
 
 - Do not require every workflow to be green.
 - Ignore runs for unrelated branches, workflows, or older commits.
 - A newer commit needs fresh evidence; an older green run does not validate it.
-- `cancelled`, `skipped`, or `not run` is not a failure. It is simply not a passing result.
+- `cancelled`, `skipped`, or `not run` is not a failure. It is not a passing result either.
 - A failed required check blocks only the stage it validates.
-- Do not rerun successful workflows just to make the Actions page look uniformly green.
+- Do not rerun successful workflows merely to make the Actions page look uniformly green.
 
 ## Which workflow matters?
 
 | Stage | Required evidence | What it proves |
 |---|---|---|
-| Public PR / main code validation | **Build & Test** | Formatting, debug unit tests, and SQLDelight migration verification on that PR or main commit. |
-| Integration branch | **Yomira Integration Check** | Repository-wide `./gradlew check` on the combined integration commit. |
-| Source Health evaluator change | The integration check above. **Yomira Domain Validation** is a focused diagnostic test and is not an additional gate when the integration check already covers the same test. Run it separately only when targeted diagnosis is useful or the integration check cannot be run. |
-| Installable Android test build | **Private Development Build** in `yomira-build` | The selected public source ref can produce the privately signed development APK. |
-| Device readiness | **Android smoke test** | The APK installs/updates and the tested app behavior works on an actual device. CI alone cannot prove this. |
+| Pull request targeting `main` | **Build & Test** | Formatting, debug unit tests, and SQLDelight migration verification for relevant code changes. |
+| Ready integration batch / milestone | **Yomira Integration Check** (manual) | Repository-wide `./gradlew check` on the selected branch and exact commit. |
+| Installable Android test build | **Private Development Build** in `yomira-build`, only when approved | The selected source ref can produce a privately signed development APK. |
+| Device readiness | **Android smoke test** | The APK installs/updates and tested behavior works on an actual device. CI alone cannot prove this. |
+
+The integration check includes the Source Health Evaluator tests. A separate focused evaluator-only workflow is not a required gate; use targeted local tests for diagnosis when appropriate.
 
 ## Status words
 
@@ -34,50 +35,42 @@ A stage is validated when its required check passes on the exact commit being ev
 
 Never label a stage PASS based on a different branch or an older SHA.
 
-## How to read the current project status
-
-The current status is checked live from GitHub when Nyx asks for a progress update. The status report should contain only:
-
-1. **Current stage** — what we are trying to validate now.
-2. **Relevant commit** — branch and short SHA.
-3. **Required check** — latest run and its PASS / RUNNING / BLOCKED / PENDING status.
-4. **Blocker** — only if a required check failed.
-5. **Next action** — one concrete next step.
-
-Do not maintain a second manually edited list of run numbers here. GitHub Actions is the source for run status; this ledger explains which result counts.
-
 ## Workflow boundaries
 
-- Public repository validation must not publish signed APKs or expose signing secrets.
-- APK signing and private development artifacts belong in `beyonderbliss/yomira-build`.
-- A private build is not required for a documentation-only change or for ordinary source validation.
+- `Build & Test` runs only on pull requests targeting `main` and matching its path filters.
+- Integration and feature branch pushes do not trigger Actions.
+- `Yomira Integration Check` is manual and runs `./gradlew check`.
+- Public validation does not assemble or publish APKs or expose signing secrets.
+- APK signing and private development artifacts belong in `beyonderbliss/yomira-build` and require explicit approval.
 - Device smoke testing is a separate product-readiness check, not another GitHub Actions workflow.
-- Do not trigger optional workflows or duplicate runs merely to make every workflow green.
+- Documentation-only changes do not need an application build or Actions run.
+- Do not trigger duplicate workflows for the same validation scope.
 
-## Current operating sequence
+## Operating sequence
 
 ```text
 Code change
    |
    v
-Public Build & Test (PR / main)
+Feature / integration branch
    |
    v
-Integration branch
+Manual Yomira Integration Check when the change group is ready
    |
    v
-Yomira Integration Check
+Pull request targeting main
    |
-   +-- focused Domain Validation only when useful
+   v
+Automatic Build & Test (path-filtered)
    |
    v
 Review and explicit merge decision
    |
    v
-Private Development Build (when an APK is needed)
+Private Development Build (only when an APK is needed and approved)
    |
    v
 Android smoke test
 ```
 
-The sequence is conditional, not a requirement to run every step for every change. Documentation-only work uses proportionate review and does not need an application build.
+This sequence is conditional. Documentation-only work uses proportionate review and does not need an application build. The full integration check is run at meaningful integration points, not after every commit.

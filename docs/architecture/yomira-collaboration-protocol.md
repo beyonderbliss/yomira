@@ -1,6 +1,6 @@
 # Yomira Collaboration Protocol (YCP)
 
-**Version:** 1.2  
+**Version:** 1.3  
 **Status:** Active collaboration protocol  
 **Applies to:** All contributors and AI agents working on Yomira, including Ruby and Geb  
 **Product authority:** Nyx
@@ -164,6 +164,35 @@ Validation must be proportional to the change.
 - A documentation-only change does not require an application build unless its content or tooling specifically warrants one.
 
 The default is to avoid unnecessary builds and Actions. Nyx may explicitly request a build or broader validation.
+
+### 7.1 Hybrid CI Policy
+
+Yomira uses a quota-conscious hybrid CI model. GitHub Actions validates meaningful integration points; it does not run a full repository check for every commit or push.
+
+**Automatic validation**
+- The `Build & Test` workflow runs only for pull requests targeting `main`, and only when the configured non-documentation paths change.
+- It runs `spotlessCheck`, `testDebugUnitTest`, and `verifySqlDelightMigration`.
+- It does not assemble, sign, or publish an APK.
+- It does not run again on the subsequent push/merge to `main`; the PR result is the automatic code-validation result for that change.
+
+**Manual integration validation**
+- Pushes to feature and integration branches do not trigger GitHub Actions.
+- The repository-wide `./gradlew check` runs through the manually dispatched `Yomira Integration Check` workflow when a coherent change group is ready, before a significant merge, or at a project milestone.
+- The workflow must run against the exact branch and commit being evaluated. A result from another branch or older SHA is not evidence for the current commit.
+- Focused local checks may be used during development; they do not replace the required integration check when the change is ready for integration.
+
+**Build and release boundaries**
+- Public source-validation workflows must not assemble or publish release APKs.
+- APK creation, signing, and private development artifacts remain separate and require Nyx's explicit approval.
+- Do not add push, schedule, or duplicate triggers to a workflow without an explicit project need and coordination with the existing CI policy.
+
+**Efficiency and correctness**
+- Use path filters so documentation-only changes do not consume Actions quota.
+- Use concurrency cancellation to stop superseded runs for the same PR or branch.
+- Avoid running multiple workflows that execute the same validation scope for the same event.
+- Report the exact workflow, branch, commit SHA, and conclusion. Never describe a skipped, cancelled, or unrelated run as a pass.
+
+The same policy applies to `main` and active feature/integration branches. Temporary branches must not introduce broader automatic triggers.
 
 ## 8. Nyx's involvement
 
