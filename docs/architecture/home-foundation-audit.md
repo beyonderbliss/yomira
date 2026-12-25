@@ -109,3 +109,18 @@ The first navigation and Home foundation change is committed on this branch:
 - No metadata provider, recommendation engine, Source Health runtime integration, VPN automation, or new network request is introduced.
 
 **Validation status:** navigation, the first local Continue Reading surface, and documentation changes are committed. Source was inspected after editing, but no Android build or runtime test has been run in this environment; device behavior remains to be validated.
+
+## 9. Public validation and private signed-build boundary
+
+The public repository's GitHub Actions workflow is for source validation and tests only:
+
+- Code-format verification through `spotlessCheck`.
+- Unit tests through `testDebugUnitTest`.
+- SQLDelight migration verification through `verifySqlDelightMigration`.
+- Test reports may be uploaded when unit tests fail, to support diagnosis.
+
+The public validation workflow must not assemble or publish APK artifacts and must not consume signing-key secrets. Signed APK production, including access to the persistent signing key, belongs in the separate private build repository. The private repository and its signing workflow are intentionally outside this public repository's trust boundary.
+
+The existing release workflow remains guarded by an upstream-repository condition and is not the Yomira private signing pipeline.
+
+**Workflow change:** `.github/workflows/build.yml` was adjusted on this branch to remove the release APK build and APK/mapping artifact uploads. This policy change is source-inspected; GitHub Actions has not yet run against this branch.
