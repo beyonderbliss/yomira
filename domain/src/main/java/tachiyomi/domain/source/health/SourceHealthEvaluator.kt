@@ -64,7 +64,6 @@ class SourceHealthEvaluator(
         val grouped = relevantEvents.groupBy {
             AssessmentKey(it.sourceId!!, it.operation, it.networkContext)
         }
-
         val networkRestrictedKeys = findNetworkRestrictedKeys(grouped)
 
         return grouped.map { (key, groupEvents) ->
@@ -90,7 +89,7 @@ class SourceHealthEvaluator(
             SourceOperation.IMAGE_CACHE_READ,
             SourceOperation.IMAGE_CACHE_WRITE,
             SourceOperation.IMAGE_DECODE,
-            -> event.origin == ObservationOrigin.LOCAL || event.origin == ObservationOrigin.UNKNOWN
+            -> event.origin in LOCAL_OR_CACHE_ORIGINS
 
             else -> event.origin == ObservationOrigin.NETWORK || event.origin == ObservationOrigin.UNKNOWN
         }
@@ -106,17 +105,14 @@ class SourceHealthEvaluator(
             val contexts = keys.filter { it.networkContext != null }
             for (failedKey in contexts) {
                 val failedEvents = grouped.getValue(failedKey)
-                val hasAccessDenied = failedEvents.any {
-                    it.outcome == SourceOperationOutcome.FAILURE &&
-                        it.failureClass == SourceFailureClass.HTTP_ACCESS_DENIED
-                }
-                if (!hasAccessDenied) continue
-
                 val failedAt = failedEvents
-                    .filter { it.failureClass == SourceFailureClass.HTTP_ACCESS_DENIED }
+                    .filter {
+                        it.outcome == SourceOperationOutcome.FAILURE &&
+                            it.failureClass == SourceFailureClass.HTTP_ACCESS_DENIED
+                    }
                     .maxOfOrNull { it.occurredAtEpochMs } ?: continue
 
-                val hasComparableSuccess = contexts.any { successKey ->
+                val successfulKeys = contexts.filter { successKey ->
                     successKey != failedKey &&
                         grouped.getValue(successKey).any { event ->
                             event.outcome == SourceOperationOutcome.SUCCESS &&
@@ -125,16 +121,9 @@ class SourceHealthEvaluator(
                         }
                 }
 
-                if (hasComparableSuccess) {
+                if (successfulKeys.isNotEmpty()) {
                     restricted += failedKey
-                    restricted += contexts.filter { successKey ->
-                        successKey != failedKey &&
-                            grouped.getValue(successKey).any { event ->
-                                event.outcome == SourceOperationOutcome.SUCCESS &&
-                                    event.origin == ObservationOrigin.NETWORK &&
-                                    absoluteDifference(event.occurredAtEpochMs, failedAt) <= NETWORK_COMPARISON_WINDOW_MS
-                            }
-                    }
+                    restricted += successfulKeys
                 }
             }
         }
@@ -155,7 +144,9 @@ class SourceHealthEvaluator(
         val failures = ordered.filter { it.outcome == SourceOperationOutcome.FAILURE }
         val successes = ordered.filter { it.outcome == SourceOperationOutcome.SUCCESS }
         val challengeCount = failures.count { it.failureClass == SourceFailureClass.CHALLENGE_PROTECTED }
-        val deterministicFailures = failures.filter { it.failureClass in DETERMINISTIC_SOURCE_FAILURES }
+        val deterministicFailures = failures.filter {
+            it.failureClass != null && it.failureClass in DETERMINISTIC_SOURCE_FAILURES
+        }
         val repeatedDeterministicFailure = deterministicFailures.size >= SOURCE_FAILURE_MINIMUM &&
             successes.isEmpty() &&
             deterministicFailures.mapNotNull { it.failureClass }.distinct().size == 1
@@ -204,7 +195,7 @@ class SourceHealthEvaluator(
             ) {
                 add(REASON_NETWORK_ERROR)
             }
-            if (reasonsEmpty(successes, failures)) add(REASON_INSUFFICIENT_EVIDENCE)
+            if (successes.isEmpty() && failures.isEmpty()) add(REASON_INSUFFICIENT_EVIDENCE)
         }
 
         return SourceHealthAssessment(
@@ -220,11 +211,6 @@ class SourceHealthEvaluator(
             isStale = stale,
         )
     }
-
-    private fun reasonsEmpty(
-        successes: List<SourceHealthEvent>,
-        failures: List<SourceHealthEvent>,
-    ): Boolean = successes.isEmpty() && failures.isEmpty()
 
     private data class AssessmentKey(
         val sourceId: Long,
@@ -250,6 +236,11 @@ class SourceHealthEvaluator(
         const val REASON_NETWORK_ERROR = "NETWORK_ERROR"
         const val REASON_INSUFFICIENT_EVIDENCE = "INSUFFICIENT_EVIDENCE"
 
+        val LOCAL_OR_CACHE_ORIGINS = setOf(
+            ObservationOrigin.LOCAL,
+            ObservationOrigin.CACHE,
+            ObservationOrigin.UNKNOWN,
+        )
         val DETERMINISTIC_SOURCE_FAILURES = setOf(
             SourceFailureClass.PARSE_FAILURE,
             SourceFailureClass.EXTENSION_FAILURE,
