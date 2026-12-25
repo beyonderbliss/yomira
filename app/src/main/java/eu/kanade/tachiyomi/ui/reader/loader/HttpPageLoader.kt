@@ -21,6 +21,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.data.cache.ChapterCache
 import mihon.data.cache.ImageResponseReadException
+import tachiyomi.domain.source.health.CacheContext
+import tachiyomi.domain.source.health.ObservationOrigin
+import tachiyomi.domain.source.health.SourceFailureClass
+import tachiyomi.domain.source.health.SourceObservation
+import tachiyomi.domain.source.health.SourceOperation
+import tachiyomi.domain.source.health.SourceOperationOutcome
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.ConnectException
@@ -29,12 +35,6 @@ import java.net.UnknownHostException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
-import tachiyomi.domain.source.health.CacheContext
-import tachiyomi.domain.source.health.ObservationOrigin
-import tachiyomi.domain.source.health.SourceFailureClass
-import tachiyomi.domain.source.health.SourceObservation
-import tachiyomi.domain.source.health.SourceOperation
-import tachiyomi.domain.source.health.SourceOperationOutcome
 
 /**
  * Loader used to load chapters from an online source.
