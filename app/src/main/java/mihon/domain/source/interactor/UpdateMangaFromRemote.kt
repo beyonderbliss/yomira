@@ -133,7 +133,42 @@ class UpdateMangaFromRemote(
                         throw e
                     }
                 }
-                val fetchedManga = update.manga()
+                val detailsCorrelationId = UUID.randomUUID().toString()
+                val detailsStartedAt = System.currentTimeMillis()
+                val detailsOrigin = when {
+                    source is HttpSource -> ObservationOrigin.NETWORK
+                    source.isLocal() -> ObservationOrigin.LOCAL
+                    else -> ObservationOrigin.UNKNOWN
+                }
+                val fetchedManga = try {
+                    update.manga().also {
+                        sourceObservation.observe(
+                            operation = SourceOperation.MANGA_DETAILS,
+                            outcome = SourceOperationOutcome.SUCCESS,
+                            origin = detailsOrigin,
+                            sourceId = source.id,
+                            extensionId = extensionManager.getExtensionPackage(source.id),
+                            correlationId = detailsCorrelationId,
+                            durationMs = System.currentTimeMillis() - detailsStartedAt,
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    sourceObservation.observe(
+                        operation = SourceOperation.MANGA_DETAILS,
+                        outcome = SourceOperationOutcome.FAILURE,
+                        origin = detailsOrigin,
+                        sourceId = source.id,
+                        extensionId = extensionManager.getExtensionPackage(source.id),
+                        correlationId = detailsCorrelationId,
+                        durationMs = System.currentTimeMillis() - detailsStartedAt,
+                        failureClass = e.toSourceFailureClass(),
+                        httpStatusCode = (e as? HttpException)?.code,
+                        exceptionType = e.javaClass.simpleName,
+                    )
+                    throw e
+                }
                 val remoteManga = if (updateDetails) {
                     fetchedManga
                 } else {
