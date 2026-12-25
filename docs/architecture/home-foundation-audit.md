@@ -88,13 +88,13 @@ The initial Home slice should prove the screen architecture and data boundaries 
 
 - Runtime behavior, recomposition cost, and navigation behavior on Android devices.
 - Build and test status for this branch.
-- Whether the current Home plan's proposed section ordering and History placement are the final UX.
+- Whether the Home plan's proposed section ordering is the final UX.
 - Exact reusable APIs and efficient query shapes for a Home-specific read model.
 - Any universal priority guarantee across extension-owned HTTP clients; the current product plan explicitly requires an implementation audit before making such a claim.
 
 ---
 
-This audit records the baseline and safe implementation boundary. It does not claim that Home UI, recommendation logic, or resource scheduling has been implemented.
+This audit records the baseline and safe implementation boundary. The current Home UI is an initial local Continue Reading foundation; recommendation logic and resource scheduling have not been implemented.
 
 
 ## 8. Current implementation checkpoint
