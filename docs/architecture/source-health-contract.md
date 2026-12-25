@@ -350,7 +350,7 @@ Audit scope: current implementation on `integration/yomira-branch-reconciliation
 
 Implemented at the existing Mihon operation boundaries:
 
-- Global search records one `MANGA_SEARCH` event per source attempt. It does not persist the search text or filters.
+- Global search and migration search share `SearchViewModel`; both record one `MANGA_SEARCH` event per source attempt. Migration search therefore uses the same observation path without a separate observer. Search text and filters are not persisted.
 - Source browse records one `MANGA_SEARCH` event per requested page. Popular/latest listings are intentionally not mislabeled as search.
 - A completed empty search response is a successful operation. The paging layer may still return its existing `NoResultsException` to preserve UI behavior; that sentinel is not classified as a source failure.
 - Cancellation is rethrown and is not recorded as a failure. Existing paging error results and global-search error UI remain unchanged.
