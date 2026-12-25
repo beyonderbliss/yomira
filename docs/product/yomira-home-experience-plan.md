@@ -1,6 +1,6 @@
 # Yomira Home Experience Plan
 
-**Document status:** Product and UX planning  
+**Document status:** Product and UX planning with an initial implementation foundation  
 **Decision authority:** Nyx  
 **Scope:** Home information architecture, personalized discovery, availability-aware recommendations, loading/performance behavior, and protection of the reading experience.  
 **Implementation status:** Planning only. This document does not claim that the described UI, data model, scheduler, or services have been implemented.
@@ -45,7 +45,17 @@ Proposed bottom navigation:
 - **Browse**
 - **More**
 
-History placement and the exact responsibilities of Browse versus More remain open UX decisions. Do not duplicate existing Mihon destinations without first mapping the current navigation and identifying a real user benefit.
+History is not a primary navigation destination. The existing History screen is accessible from More and retains its current behavior. A richer personal reading timeline is explicitly deferred to a later phase. Browse and More should keep distinct responsibilities; do not duplicate existing Mihon destinations without a clear user benefit.
+
+The five primary destinations are fixed for the current Home foundation:
+
+- Home
+- Library
+- Updates
+- Browse
+- More
+
+The More screen provides a direct History entry. This is a navigation relocation only: the existing History screen, data flow, and actions are preserved. The proposed expansion into a personal reading timeline is out of scope for this milestone and remains a future product idea.
 
 ## 3. Personalization and recommendation behavior
 
