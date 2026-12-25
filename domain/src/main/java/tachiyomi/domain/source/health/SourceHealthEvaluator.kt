@@ -202,7 +202,7 @@ class SourceHealthEvaluator(
             if (successes.isNotEmpty()) add(REASON_RECENT_SUCCESS)
             if (failures.isNotEmpty()) add(REASON_FAILURE_OBSERVED)
             if (challengeCount > 0) add(REASON_CHALLENGE_RESPONSE)
-            if (networkRestricted) add(REASON_NETWORK_CONTEXT_DIFFERENCE)
+            if (networkRestricted && !stale) add(REASON_NETWORK_CONTEXT_DIFFERENCE)
             if (repeatedDeterministicFailure) add(REASON_REPEATED_OPERATION_FAILURE)
             if (failures.any { it.failureClass == SourceFailureClass.HTTP_RATE_LIMITED }) {
                 add(REASON_RATE_LIMITED)
