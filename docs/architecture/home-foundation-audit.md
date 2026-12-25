@@ -1,0 +1,159 @@
+# Home Foundation — Repository Audit
+
+**Status:** Implementation foundation in progress  
+**Branch:** `feature/home-experience-foundation`  
+**Base commit:** `741e26ab327ca1b3e5462d1292a48ba2e00446b5` (`main`)  
+**Audit scope:** Existing Home shell, top-level navigation, library/history/update data paths, and boundaries for the first Home implementation.  
+**Evidence:** Source files inspected at the base commit; this is not a runtime or build verification.
+
+## 1. Executive finding
+
+Yomira already has a `HomeScreen` entry point, but it currently acts as the top-level navigation shell. It opens the Library tab by default. There is no dedicated personalized Home content tab or Home-specific ViewModel in the inspected baseline.
+
+This means the first Home milestone is not a new application shell. It is a new product surface integrated into the existing Navigation 3 and Material Navigation Suite structure.
+
+## 2. Verified current structure
+
+### 2.1 App entry and navigation
+
+- `mihon/core/navigation/AppNavGraph.kt` registers `HomeRoute` and renders `HomeScreen()`.
+- `eu/kanade/tachiyomi/ui/home/HomeScreen.kt` owns `TopLevelRoute`, the tab navigator, adaptive bottom navigation/rail, and tab event routing.
+- The initial tab is currently `TopLevelRoute.Library`.
+- The current visible tabs are Library, Updates, History, Browse, and More.
+- The Home shell uses Navigation 3, `NavigationSuiteScaffold`, saveable tab state, and the existing predictive-back decorator.
+- `TabEvent` is already used to route cross-tab actions. Existing deep links and navigation events must remain compatible.
+
+### 2.2 Existing data surfaces
+
+- Library content is provided by `LibraryTab` and `LibraryViewModel`.
+- The Library ViewModel already composes favorite manga, categories, filters, and related library state. It also has a next-unread-chapter path used by the existing Continue Reading action.
+- Reading history is provided by `HistoryTab` and `HistoryViewModel`, backed by `GetHistory` and `GetNextChapters`.
+- Updates are provided by `UpdatesTab` and `UpdatesViewModel`, backed by the existing `GetUpdates` flow and Mihon's update pipeline.
+- Manga detail navigation uses `MangaRoute`; chapter reading is launched through the existing `ReaderActivity` intent path.
+- Existing cover loading and presentation components should be reused where their contracts fit. Home must not introduce a parallel cover downloader/cache.
+
+## 3. Product constraints carried into implementation
+
+The Home plan and Source Health contract are planning/architecture documents, not proof that all described capabilities exist at runtime.
+
+The first implementation must preserve these boundaries:
+
+1. Render useful local state without waiting for network access.
+2. Keep Home data access read-only with respect to Mihon-owned reading/library state unless a user explicitly performs an existing action.
+3. Do not infer that a title is liked merely because it was opened or read.
+4. Exclude incognito activity from personalization.
+5. Do not equate metadata presence with a verified reading source.
+6. Do not make recommendations depend on Source Health runtime APIs until the relevant branch work is integrated and the actual interface is verified.
+7. Keep reader page loading and the reader's own next-page prefetch outside Home scheduling.
+8. Any Home-owned prefetch must be bounded, cancellable, and deferred while reading or when resource pressure warrants it.
+9. Do not replace Mihon's existing update, library, history, extension, reader, or image-cache pipelines merely to populate Home.
+
+## 4. Navigation question
+
+The product plan proposes five primary destinations: Home, Library, Updates, Browse, and More. The current Mihon-derived shell has five destinations but uses History in place of Home.
+
+The product decision is now settled: the five primary destinations are Home, Library, Updates, Browse, and More. History is removed from primary navigation and opened from a dedicated entry in More. The existing History screen and its behavior remain intact; the richer personal reading timeline idea is deferred.
+
+The implementation uses an app-level History route so opening History from More preserves a normal Back path to More. Legacy History tab selections are redirected to Home, and legacy TabEvent.History events open the new History route.
+
+## 5. First implementation boundary
+
+Recommended first vertical slice:
+
+- Add a dedicated Home destination and make it the initial destination.
+- Keep exactly five primary destinations: Home, Library, Updates, Browse, and More.
+- Move the existing History screen to a dedicated route opened from More; preserve its existing behavior and Back navigation.
+- Defer any richer History timeline or analytics experience.
+- Start with local, already-available data: Continue Reading, recent reading context, and existing update summaries where they can be reused safely.
+- Use existing Manga and Chapter navigation routes.
+- Provide independent loading/empty/error states for Home sections.
+- Do not introduce external metadata providers, recommendation ranking, Source Health integration, VPN automation, or new remote networking in this first slice.
+
+The initial Home slice should prove the screen architecture and data boundaries before introducing personalization or discovery providers.
+
+## 6. Files inspected
+
+- `app/src/main/java/eu/kanade/tachiyomi/ui/home/HomeScreen.kt`
+- `app/src/main/java/mihon/core/navigation/AppNavGraph.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryTab.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryViewModel.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/history/HistoryTab.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/history/HistoryViewModel.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/updates/UpdatesTab.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/updates/UpdatesViewModel.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/more/MoreTab.kt`
+- `app/src/main/java/eu/kanade/presentation/more/MoreScreen.kt`
+
+## 7. Not yet verified
+
+- Runtime behavior, recomposition cost, and navigation behavior on Android devices.
+- Build and test status for this branch.
+- Whether the Home plan's proposed section ordering is the final UX.
+- Exact reusable APIs and efficient query shapes for a Home-specific read model.
+- Any universal priority guarantee across extension-owned HTTP clients; the current product plan explicitly requires an implementation audit before making such a claim.
+
+---
+
+This audit records the baseline and safe implementation boundary. The current Home UI is an initial local Continue Reading foundation; recommendation logic and resource scheduling have not been implemented.
+
+
+## 8. Current implementation checkpoint
+
+The first navigation and Home foundation change is committed on this branch:
+
+- The initial destination is Home.
+- The primary navigation contains Home, Library, Updates, Browse, and More.
+- History is opened from More through an app-level route; its existing screen and ViewModel are reused.
+- A legacy saved History tab selection is redirected to Home, and the existing History tab event is routed to the new History destination.
+- The first Home content slice reads the latest reading context through the existing `GetNextChapters` and `GetManga` domain interactors and offers a direct Continue action through the existing `ReaderActivity` path. It refreshes this local reading context when the app returns to the foreground.
+- No metadata provider, recommendation engine, Source Health runtime integration, VPN automation, or new network request is introduced.
+
+**Validation status:** navigation, the first local Continue Reading surface, and documentation changes are committed. Source was inspected after editing, but no Android build or runtime test has been run in this environment; device behavior remains to be validated.
+
+## 9. Public validation and private signed-build boundary
+
+The public repository's GitHub Actions workflow is for source validation and tests only:
+
+- Code-format verification through `spotlessCheck`.
+- Unit tests through `testDebugUnitTest`.
+- SQLDelight migration verification through `verifySqlDelightMigration`.
+- Test reports may be uploaded when unit tests fail, to support diagnosis.
+
+The public validation workflow must not assemble or publish APK artifacts and must not consume signing-key secrets. Signed APK production, including access to the persistent signing key, belongs in the separate private build repository. The private repository and its signing workflow are intentionally outside this public repository's trust boundary.
+
+The existing release workflow remains guarded by an upstream-repository condition and is not the Yomira private signing pipeline.
+
+**Workflow change:** `.github/workflows/build.yml` was adjusted on this branch to remove the release APK build and APK/mapping artifact uploads. This policy change is source-inspected; GitHub Actions has not yet run against this branch.
+
+### CI investigation update
+
+- The first PR validation attempt failed before action setup because the pinned `actions/setup-java` SHA could not be resolved. The workflow now uses the official `v6.3.0` release ref; the subsequent run successfully resolved and downloaded the action.
+- The next run checked out the PR merge commit successfully, then stopped at `actions/dependency-review-action` with GitHub API `403 Forbidden` on the dependency-review endpoint. JDK setup, Gradle setup, formatting, unit tests, and SQLDelight migration verification were skipped.
+- Because this public fork's dependency-review endpoint is not currently accessible, the Dependency Review step was removed from this validation workflow. This does not disable compilation/tests; it removes only the unavailable API-dependent check. Reconsider it if repository dependency-graph permissions/settings are later made available.
+- The first Gradle validation run reached `spotlessCheck` but failed on Kotlin import grouping in `HomeScreen.kt`; unit tests and SQLDelight verification were skipped because the workflow stops at the first failed step.
+- The formatter diff showed that the `mihon.app.di`, `mihon.core.navigation`, and `mihon.icons` imports must be grouped in that order, with `HistoryRoute` in the navigation group. This was corrected in commit `901f1b0`; a new PR validation run is pending.
+- The subsequent CI run passed `spotlessCheck` and reached `testDebugUnitTest`, where Kotlin compilation failed because the `MaterialSymbols` and `Book` imports used by the Home tab icon had been accidentally removed while correcting import order. Restoring those imports is the next fix; SQLDelight verification has not yet run.
+
+
+### Run #14 — formatter evidence and correction
+
+- Run #14 checked out PR merge commit `f7eb3a641ad98ebb8404fce5baae5edb9b5ba40b`, which includes branch head `0bb20a8c11f1853c0120916cbd3c86b4a5c8748e`.
+- JDK and Gradle setup succeeded. The run failed only at `:app:spotlessKotlinCheck`; unit tests and SQLDelight verification did not execute.
+- The formatter's exact diff showed that `MaterialSymbols` and `Book` were present but placed before the remaining `mihon.core.navigation.*` imports. Spotless requires the complete navigation import group first, followed by `mihon.icons.*`.
+- Corrected `HomeScreen.kt` by moving those two icon imports after `rememberPredictiveBackNavEntryDecorator`, preserving both required symbols and matching the formatter's reported order.
+- This correction is source-inspected only at this point. A fresh CI run must confirm `spotlessCheck`; compilation, unit tests, and SQLDelight remain unverified.
+
+
+### Final review update — Run #15 and documentation reconciliation
+
+- Run #15 (commit `5e7e3bc3b5a0bbcf6d0f8eb26ddd0ba3e921b337`) completed successfully: `spotlessCheck`, `testDebugUnitTest`, and `verifySqlDelightMigration` all passed. The test-report upload was correctly skipped because unit tests did not fail.
+- The run validates source formatting, compilation/unit-test execution, and SQLDelight migration verification. It does not constitute an Android device/runtime UI test.
+- Final diff review found that the copied `source-health-contract.md` described Evaluator v1 as implemented, while the Home PR does not include evaluator code and the inspected Source Health branch contains the observation foundation rather than an evaluator implementation. The contract was corrected to distinguish the observation foundation on `feature/source-health-p0-1-event-foundation` from the still-specified, not-yet-implemented evaluator behavior. This avoids treating a contract as proof of runtime implementation.
+- The Home PR remains open and unmerged. A new CI run is required for this documentation-only correction before the PR can be considered fully validated.
+
+
+### Final review — workflow action pinning
+
+- The PR validation workflow initially used the mutable `actions/setup-java@v6.3.0` release tag after an earlier resolver failure.
+- Verified the official `v6.3.0` tag currently resolves to commit `d1374f8ac74474200d16ef8ecee22c7ae7a51880` in the upstream `actions/setup-java` repository, then pinned the workflow to that exact commit to match the repository's immutable-action reference policy.
+- This is a CI supply-chain hardening change only; a fresh workflow run must validate the pinned reference before merge.
