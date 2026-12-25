@@ -187,6 +187,7 @@ class ChapterCache(
                 startedAt,
                 cacheHit = false,
                 exceptionType = e.javaClass.simpleName,
+                correlationId = correlationId,
             )
             throw e
         }
