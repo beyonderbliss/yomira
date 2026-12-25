@@ -107,7 +107,11 @@ class UpdateMangaFromRemote(
                             val emptyResult = fetchedChapters.isEmpty() && !source.isLocal()
                             sourceObservation.observe(
                                 operation = SourceOperation.CHAPTER_LIST,
-                                outcome = if (emptyResult) SourceOperationOutcome.FAILURE else SourceOperationOutcome.SUCCESS,
+                                outcome = if (emptyResult) {
+                                    SourceOperationOutcome.FAILURE
+                                } else {
+                                    SourceOperationOutcome.SUCCESS
+                                },
                                 origin = chapterOrigin,
                                 sourceId = source.id,
                                 extensionId = chapterExtensionId,
