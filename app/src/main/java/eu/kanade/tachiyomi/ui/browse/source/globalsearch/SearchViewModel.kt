@@ -179,27 +179,19 @@ abstract class SearchViewModel(
                     val correlationId = UUID.randomUUID().toString()
                     val startedAt = System.currentTimeMillis()
                     val origin = source.observationOrigin()
-                    try {
-                        val page = withContext(coroutineDispatcher) {
+                    val page = try {
+                        withContext(coroutineDispatcher) {
                             source.getSearchManga(1, query, source.getFilterList())
-                        }
-                        sourceObservation.observe(
-                            operation = SourceOperation.MANGA_SEARCH,
-                            outcome = SourceOperationOutcome.SUCCESS,
-                            origin = origin,
-                            sourceId = source.id,
-                            extensionId = extensionManager.getExtensionPackage(source.id),
-                            correlationId = correlationId,
-                            durationMs = System.currentTimeMillis() - startedAt,
-                        )
-
-                        val titles = page.mangas
-                            .map { it.toDomainManga(source.id) }
-                            .distinctBy { it.url }
-                            .let { networkToLocalManga(it) }
-
-                        if (isActive) {
-                            updateItem(source, SearchItemResult.Success(titles))
+                        }.also {
+                            sourceObservation.observe(
+                                operation = SourceOperation.MANGA_SEARCH,
+                                outcome = SourceOperationOutcome.SUCCESS,
+                                origin = origin,
+                                sourceId = source.id,
+                                extensionId = extensionManager.getExtensionPackage(source.id),
+                                correlationId = correlationId,
+                                durationMs = System.currentTimeMillis() - startedAt,
+                            )
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -216,6 +208,24 @@ abstract class SearchViewModel(
                             httpStatusCode = (e as? HttpException)?.code,
                             exceptionType = e.javaClass.simpleName,
                         )
+                        if (isActive) {
+                            updateItem(source, SearchItemResult.Error(e))
+                        }
+                        return@async
+                    }
+
+                    try {
+                        val titles = page.mangas
+                            .map { it.toDomainManga(source.id) }
+                            .distinctBy { it.url }
+                            .let { networkToLocalManga(it) }
+
+                        if (isActive) {
+                            updateItem(source, SearchItemResult.Success(titles))
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
                         if (isActive) {
                             updateItem(source, SearchItemResult.Error(e))
                         }
