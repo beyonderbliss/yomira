@@ -20,6 +20,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.data.cache.ChapterCache
+import mihon.data.cache.ImageResponseReadException
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.ConnectException
@@ -401,8 +402,6 @@ internal class HttpPageLoader(
                 } catch (e: Throwable) {
                     live?.finish(e)
                     if (e is CancellationException) throw e
-                    // P0.5-C will distinguish response-body read errors from local cache-write errors.
-                    // Keep this outcome unknown so a disk failure cannot be mistaken for a broken source.
                     sourceObservation.observe(
                         operation = SourceOperation.IMAGE_DOWNLOAD,
                         outcome = SourceOperationOutcome.FAILURE,
@@ -410,7 +409,11 @@ internal class HttpPageLoader(
                         sourceId = source.id,
                         correlationId = correlationId,
                         durationMs = System.currentTimeMillis() - startedAt,
-                        failureClass = SourceFailureClass.UNKNOWN_FAILURE,
+                        failureClass = if (e is ImageResponseReadException) {
+                            SourceFailureClass.CONNECTION_INTERRUPTED
+                        } else {
+                            SourceFailureClass.CACHE_FAILURE
+                        },
                         exceptionType = e.javaClass.simpleName,
                         attemptNumber = attemptNumber,
                     )
