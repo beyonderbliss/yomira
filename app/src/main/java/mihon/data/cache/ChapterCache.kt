@@ -78,7 +78,7 @@ class ChapterCache(
             return null
         }
         return try {
-            json.decodeFromString(withContext(Dispatchers.IO) { input.bufferedReader().use { it.readText() } })
+            json.decodeFromString<List<Page>>(withContext(Dispatchers.IO) { input.bufferedReader().use { it.readText() } })
                 .also { observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.SUCCESS, startedAt = startedAt, cacheHit = true, correlationId = correlationId) }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
