@@ -35,12 +35,12 @@ import tachiyomi.domain.source.health.SourceOperation
 import tachiyomi.domain.source.health.SourceOperationOutcome
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.source.local.isLocal
-import kotlin.time.Clock
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.UUID
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 @Inject
@@ -226,7 +226,6 @@ class UpdateMangaFromRemote(
     }
 }
 
- 
 private fun Throwable.toSourceFailureClass(): SourceFailureClass = when (this) {
     is HttpException -> when (code) {
         401, 403 -> SourceFailureClass.HTTP_ACCESS_DENIED
