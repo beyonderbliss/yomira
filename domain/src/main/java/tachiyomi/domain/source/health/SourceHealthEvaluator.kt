@@ -89,7 +89,7 @@ class SourceHealthEvaluator(
             SourceOperation.IMAGE_CACHE_READ,
             SourceOperation.IMAGE_CACHE_WRITE,
             SourceOperation.IMAGE_DECODE,
-                -> event.origin in LOCAL_OR_CACHE_ORIGINS
+            -> event.origin in LOCAL_OR_CACHE_ORIGINS
 
             else -> event.origin == ObservationOrigin.NETWORK || event.origin == ObservationOrigin.UNKNOWN
         }
