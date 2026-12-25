@@ -448,7 +448,6 @@ internal class HttpPageLoader(
     }
 }
 
-
 private fun Throwable.toSourceFailureClass(): SourceFailureClass = when (this) {
     is HttpException -> when (code) {
         401, 403 -> SourceFailureClass.HTTP_ACCESS_DENIED
