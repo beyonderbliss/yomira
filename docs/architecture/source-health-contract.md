@@ -60,6 +60,8 @@ Every observation MUST identify one operation from this taxonomy:
 | `manga_details` | Retrieve manga details | Source |
 | `chapter_list` | Retrieve a manga's chapter list | Source |
 | `page_list` | Retrieve pages for a chapter | Reader/source |
+| `page_list_cache_read` | Read or deserialize a cached page list | Local |
+| `page_list_cache_write` | Persist a page list in the local cache | Local |
 | `image_url` | Resolve a page to its image URL when required | Reader/source |
 | `image_download` | Retrieve image bytes | Reader/source |
 | `image_cache_read` | Read a cached image | Local |
