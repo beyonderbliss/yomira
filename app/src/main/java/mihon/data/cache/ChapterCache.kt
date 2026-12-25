@@ -107,7 +107,28 @@ class ChapterCache(
     /**
      * The image's file, or null when it isn't cached.
      */
-    suspend fun getImageFile(imageUrl: String): File? = images.get(imageUrl)
+    suspend fun getImageFile(imageUrl: String): File? {
+        val startedAt = System.currentTimeMillis()
+        return try {
+            images.get(imageUrl).also { file ->
+                observeCache(
+                    SourceOperation.IMAGE_CACHE_READ,
+                    if (file == null) SourceOperationOutcome.SKIPPED else SourceOperationOutcome.SUCCESS,
+                    startedAt = startedAt,
+                    cacheHit = file != null,
+                )
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            observeCache(
+                SourceOperation.IMAGE_CACHE_READ,
+                SourceOperationOutcome.FAILURE,
+                SourceFailureClass.CACHE_FAILURE,
+                startedAt,
+            )
+            throw e
+        }
+    }
 
     /**
      * Opens the image, or returns null when it isn't cached.
@@ -125,20 +146,64 @@ class ChapterCache(
      */
     @Throws(IOException::class)
     suspend fun putImage(imageUrl: String, response: Response, live: DownloadStream? = null): File {
-        response.body.use { body ->
-            live?.reserve(body.contentLength())
-            return images.put(imageUrl) { out ->
-                body.source().use { source ->
-                    val buffer = ByteArray(1 shl 16)
-                    while (true) {
-                        val n = source.read(buffer)
-                        if (n < 0) break
-                        out.write(buffer, 0, n)
-                        live?.append(buffer, 0, n)
+        val startedAt = System.currentTimeMillis()
+        return try {
+            response.body.use { body ->
+                live?.reserve(body.contentLength())
+                images.put(imageUrl) { out ->
+                    body.source().use { source ->
+                        val buffer = ByteArray(1 shl 16)
+                        while (true) {
+                            val n = try {
+                                source.read(buffer)
+                            } catch (e: IOException) {
+                                throw ImageResponseReadException(e)
+                            }
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                            live?.append(buffer, 0, n)
+                        }
                     }
                 }
+            }.also {
+                observeCache(
+                    SourceOperation.IMAGE_CACHE_WRITE,
+                    SourceOperationOutcome.SUCCESS,
+                    startedAt = startedAt,
+                    cacheHit = false,
+                )
             }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            if (e is ImageResponseReadException) throw e
+            observeCache(
+                SourceOperation.IMAGE_CACHE_WRITE,
+                SourceOperationOutcome.FAILURE,
+                SourceFailureClass.CACHE_FAILURE,
+                startedAt,
+                cacheHit = false,
+            )
+            throw e
         }
+    }
+
+    private suspend fun observeCache(
+        operation: SourceOperation,
+        outcome: SourceOperationOutcome,
+        failureClass: SourceFailureClass? = null,
+        startedAt: Long,
+        cacheHit: Boolean? = null,
+    ) {
+        sourceObservation.observe(
+            operation = operation,
+            outcome = outcome,
+            origin = ObservationOrigin.CACHE,
+            correlationId = UUID.randomUUID().toString(),
+            durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0),
+            failureClass = failureClass,
+            exceptionType = if (failureClass == null) null else "CacheOperationException",
+            cacheContext = CacheContext(used = true, cacheHit = cacheHit),
+        )
     }
 
     /**
@@ -150,3 +215,6 @@ class ChapterCache(
     private val Chapter.key: String
         get() = "$mangaId$url"
 }
+
+/** Marks a response-body read failure separately from a local cache write failure. */
+class ImageResponseReadException(cause: IOException) : IOException("Failed to read image response body", cause)
