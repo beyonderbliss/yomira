@@ -121,7 +121,8 @@ class SourceHealthEvaluator(
                     val latestSuccessContextEvent = grouped.getValue(successKey)
                         .filter { it.origin == ObservationOrigin.NETWORK }
                         .maxByOrNull { it.occurredAtEpochMs }
-                    latestSuccessContextEvent?.outcome == SourceOperationOutcome.SUCCESS &&
+                    latestSuccessContextEvent != null &&
+                        latestSuccessContextEvent.outcome == SourceOperationOutcome.SUCCESS &&
                         !isStale(latestSuccessContextEvent.occurredAtEpochMs, nowEpochMs) &&
                         absoluteDifference(latestSuccessContextEvent.occurredAtEpochMs, failedAt) <=
                         NETWORK_COMPARISON_WINDOW_MS
