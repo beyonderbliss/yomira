@@ -3,7 +3,7 @@
 **Document status:** Product and UX planning with an initial implementation foundation  
 **Decision authority:** Nyx  
 **Scope:** Home information architecture, personalized discovery, availability-aware recommendations, loading/performance behavior, and protection of the reading experience.  
-**Implementation status:** Planning only. This document does not claim that the described UI, data model, scheduler, or services have been implemented.
+**Implementation status:** The broader Home experience remains planned. The initial local Continue Reading foundation is implemented separately; the described recommendation system, metadata integrations, and resource scheduler are not implied to be complete.
 
 > This document records the Home direction agreed in product discussions. It complements [Yomira Product Context and Roadmap](./yomira-product-context-and-roadmap.md); it does not replace Mihon's existing reader behavior or the Source Health contracts. Where a detail is described as a proposal or open design item, it must be validated against the current Mihon codebase before implementation.
 
