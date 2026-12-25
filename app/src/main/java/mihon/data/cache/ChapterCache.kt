@@ -64,25 +64,58 @@ class ChapterCache(
 
     suspend fun readableSize(): String = Formatter.formatFileSize(context, pageLists.totalSize() + images.totalSize())
 
-    suspend fun getPageList(chapter: Chapter, correlationId: String = UUID.randomUUID().toString()): List<Page>? {
+    suspend fun getPageList(
+        chapter: Chapter,
+        correlationId: String = UUID.randomUUID().toString(),
+    ): List<Page>? {
         val startedAt = System.currentTimeMillis()
         val input = try {
             pageLists.open(chapter.key)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt, exceptionType = e.javaClass.simpleName, correlationId = correlationId)
+            observeCache(
+                SourceOperation.PAGE_LIST_CACHE_READ,
+                SourceOperationOutcome.FAILURE,
+                SourceFailureClass.CACHE_FAILURE,
+                startedAt,
+                exceptionType = e.javaClass.simpleName,
+                correlationId = correlationId,
+            )
             throw e
         }
         if (input == null) {
-            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.SKIPPED, startedAt = startedAt, cacheHit = false, correlationId = correlationId)
+            observeCache(
+                SourceOperation.PAGE_LIST_CACHE_READ,
+                SourceOperationOutcome.SKIPPED,
+                startedAt = startedAt,
+                cacheHit = false,
+                correlationId = correlationId,
+            )
             return null
         }
         return try {
-            json.decodeFromString<List<Page>>(withContext(Dispatchers.IO) { input.bufferedReader().use { it.readText() } })
-                .also { observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.SUCCESS, startedAt = startedAt, cacheHit = true, correlationId = correlationId) }
+            json.decodeFromString<List<Page>>(
+                withContext(Dispatchers.IO) { input.bufferedReader().use { it.readText() } },
+            ).also {
+                observeCache(
+                    SourceOperation.PAGE_LIST_CACHE_READ,
+                    SourceOperationOutcome.SUCCESS,
+                    startedAt = startedAt,
+                    cacheHit = true,
+                    correlationId = correlationId,
+                )
+            }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt, cacheHit = true, exceptionType = e.javaClass.simpleName, correlationId = correlationId)
+            observeCache(
+                SourceOperation.PAGE_LIST_CACHE_READ,
+                SourceOperationOutcome.FAILURE,
+                SourceFailureClass.CACHE_FAILURE,
+                startedAt,
+                cacheHit = true,
+                exceptionType = e.javaClass.simpleName,
+                correlationId = correlationId,
+            )
             logcat(LogPriority.WARN, e) { "Failed to read page list from cache" }
             pageLists.remove(chapter.key)
             null
@@ -94,10 +127,22 @@ class ChapterCache(
         try {
             val value = json.encodeToString(pages).toByteArray()
             pageLists.put(chapter.key) { it.write(value) }
-            observeCache(SourceOperation.PAGE_LIST_CACHE_WRITE, SourceOperationOutcome.SUCCESS, startedAt = startedAt, cacheHit = false)
+            observeCache(
+                SourceOperation.PAGE_LIST_CACHE_WRITE,
+                SourceOperationOutcome.SUCCESS,
+                startedAt = startedAt,
+                cacheHit = false,
+            )
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            observeCache(SourceOperation.PAGE_LIST_CACHE_WRITE, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt, cacheHit = false, exceptionType = e.javaClass.simpleName)
+            observeCache(
+                SourceOperation.PAGE_LIST_CACHE_WRITE,
+                SourceOperationOutcome.FAILURE,
+                SourceFailureClass.CACHE_FAILURE,
+                startedAt,
+                cacheHit = false,
+                exceptionType = e.javaClass.simpleName,
+            )
             logcat(LogPriority.WARN, e) { "Failed to put page list to cache" }
         }
     }
@@ -107,7 +152,10 @@ class ChapterCache(
     /**
      * The image's file, or null when it isn't cached.
      */
-    suspend fun getImageFile(imageUrl: String, correlationId: String = UUID.randomUUID().toString()): File? {
+    suspend fun getImageFile(
+        imageUrl: String,
+        correlationId: String = UUID.randomUUID().toString(),
+    ): File? {
         val startedAt = System.currentTimeMillis()
         return try {
             images.get(imageUrl).also { file ->
@@ -148,7 +196,12 @@ class ChapterCache(
      * @param live also receives the bytes as they arrive.
      */
     @Throws(IOException::class)
-    suspend fun putImage(imageUrl: String, response: Response, live: DownloadStream? = null, correlationId: String = UUID.randomUUID().toString()): File {
+    suspend fun putImage(
+        imageUrl: String,
+        response: Response,
+        live: DownloadStream? = null,
+        correlationId: String = UUID.randomUUID().toString(),
+    ): File {
         val startedAt = System.currentTimeMillis()
         return try {
             response.body.use { body ->
