@@ -7,7 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -25,9 +28,19 @@ import tachiyomi.core.common.preference.toggle
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.health.ObservationOrigin
+import tachiyomi.domain.source.health.SourceFailureClass
+import tachiyomi.domain.source.health.SourceObservation
+import tachiyomi.domain.source.health.SourceOperation
+import tachiyomi.domain.source.health.SourceOperationOutcome
 import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.source.local.isLocal
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.UUID
 
 abstract class SearchViewModel(
     initialState: State = State(),
@@ -37,6 +50,7 @@ abstract class SearchViewModel(
     private val networkToLocalManga: NetworkToLocalManga,
     private val getManga: GetManga,
     private val preferences: SourcePreferences,
+    private val sourceObservation: SourceObservation,
 ) : ViewModel() {
 
     val state: StateFlow<State>
@@ -162,10 +176,22 @@ abstract class SearchViewModel(
                         return@async
                     }
 
+                    val correlationId = UUID.randomUUID().toString()
+                    val startedAt = System.currentTimeMillis()
+                    val origin = source.observationOrigin()
                     try {
                         val page = withContext(coroutineDispatcher) {
                             source.getSearchManga(1, query, source.getFilterList())
                         }
+                        sourceObservation.observe(
+                            operation = SourceOperation.MANGA_SEARCH,
+                            outcome = SourceOperationOutcome.SUCCESS,
+                            origin = origin,
+                            sourceId = source.id,
+                            extensionId = extensionManager.getExtensionPackage(source.id),
+                            correlationId = correlationId,
+                            durationMs = System.currentTimeMillis() - startedAt,
+                        )
 
                         val titles = page.mangas
                             .map { it.toDomainManga(source.id) }
@@ -175,7 +201,21 @@ abstract class SearchViewModel(
                         if (isActive) {
                             updateItem(source, SearchItemResult.Success(titles))
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
+                        sourceObservation.observe(
+                            operation = SourceOperation.MANGA_SEARCH,
+                            outcome = SourceOperationOutcome.FAILURE,
+                            origin = origin,
+                            sourceId = source.id,
+                            extensionId = extensionManager.getExtensionPackage(source.id),
+                            correlationId = correlationId,
+                            durationMs = System.currentTimeMillis() - startedAt,
+                            failureClass = e.toSourceFailureClass(),
+                            httpStatusCode = (e as? HttpException)?.code,
+                            exceptionType = e.javaClass.simpleName,
+                        )
                         if (isActive) {
                             updateItem(source, SearchItemResult.Error(e))
                         }
@@ -262,4 +302,24 @@ sealed interface SearchItemResult {
     fun isVisible(onlyShowHasResults: Boolean): Boolean {
         return !onlyShowHasResults || (this is Success && !this.isEmpty)
     }
+}
+
+private fun Source.observationOrigin(): ObservationOrigin = when {
+    this is HttpSource -> ObservationOrigin.NETWORK
+    isLocal() -> ObservationOrigin.LOCAL
+    else -> ObservationOrigin.UNKNOWN
+}
+
+private fun Throwable.toSourceFailureClass(): SourceFailureClass = when (this) {
+    is HttpException -> when (code) {
+        401, 403 -> SourceFailureClass.HTTP_ACCESS_DENIED
+        404 -> SourceFailureClass.RESOURCE_NOT_FOUND
+        429 -> SourceFailureClass.HTTP_RATE_LIMITED
+        else -> SourceFailureClass.UNKNOWN_FAILURE
+    }
+    is UnknownHostException -> SourceFailureClass.DNS_FAILURE
+    is SocketTimeoutException -> SourceFailureClass.TIMEOUT
+    is ConnectException -> SourceFailureClass.CONNECTION_FAILURE
+    is IOException -> SourceFailureClass.CONNECTION_INTERRUPTED
+    else -> SourceFailureClass.UNKNOWN_FAILURE
 }
