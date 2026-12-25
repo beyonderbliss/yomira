@@ -1,6 +1,6 @@
 # Home Foundation — Repository Audit
 
-**Status:** Initial implementation audit  
+**Status:** Implementation foundation in progress  
 **Branch:** `feature/home-experience-foundation`  
 **Base commit:** `741e26ab327ca1b3e5462d1292a48ba2e00446b5` (`main`)  
 **Audit scope:** Existing Home shell, top-level navigation, library/history/update data paths, and boundaries for the first Home implementation.  
@@ -52,17 +52,18 @@ The first implementation must preserve these boundaries:
 
 The product plan proposes five primary destinations: Home, Library, Updates, Browse, and More. The current Mihon-derived shell has five destinations but uses History in place of Home.
 
-History placement was explicitly left open in the product plan. A practical candidate is to keep History accessible from More while reserving the primary navigation slot for Home. This is a recommendation to validate against the existing More UX, not a silently finalized product decision.
+The product decision is now settled: the five primary destinations are Home, Library, Updates, Browse, and More. History is removed from primary navigation and opened from a dedicated entry in More. The existing History screen and its behavior remain intact; the richer personal reading timeline idea is deferred.
 
-Implementation must preserve access to History and avoid an accidental sixth primary destination unless a deliberate product decision changes the navigation model.
+The implementation uses an app-level History route so opening History from More preserves a normal Back path to More. Legacy History tab selections are redirected to Home, and legacy TabEvent.History events open the new History route.
 
 ## 5. First implementation boundary
 
 Recommended first vertical slice:
 
 - Add a dedicated Home destination and make it the initial destination.
-- Keep Library, Updates, Browse, and More behavior intact.
-- Preserve History access while resolving its placement in the primary navigation.
+- Keep exactly five primary destinations: Home, Library, Updates, Browse, and More.
+- Move the existing History screen to a dedicated route opened from More; preserve its existing behavior and Back navigation.
+- Defer any richer History timeline or analytics experience.
 - Start with local, already-available data: Continue Reading, recent reading context, and existing update summaries where they can be reused safely.
 - Use existing Manga and Chapter navigation routes.
 - Provide independent loading/empty/error states for Home sections.
@@ -94,3 +95,17 @@ The initial Home slice should prove the screen architecture and data boundaries 
 ---
 
 This audit records the baseline and safe implementation boundary. It does not claim that Home UI, recommendation logic, or resource scheduling has been implemented.
+
+
+## 8. Current implementation checkpoint
+
+The first navigation and Home foundation change is being implemented on this branch:
+
+- The initial destination is Home.
+- The primary navigation contains Home, Library, Updates, Browse, and More.
+- History is opened from More through an app-level route; its existing screen and ViewModel are reused.
+- A legacy saved History tab selection is redirected to Home, and the existing History tab event is routed to the new History destination.
+- The first Home content slice is intended to read the latest reading context through the existing `GetNextChapters` and `GetManga` domain interactors and offer a direct Continue action through the existing `ReaderActivity` path.
+- No metadata provider, recommendation engine, Source Health runtime integration, VPN automation, or new network request is introduced.
+
+**Validation status:** navigation and documentation changes are committed. Home content implementation and Android build/runtime validation remain pending.
