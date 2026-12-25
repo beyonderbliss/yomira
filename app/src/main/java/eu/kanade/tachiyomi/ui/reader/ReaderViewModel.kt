@@ -187,6 +187,23 @@ class ReaderViewModel(
     }
 
     /**
+     * Records a failure while opening or reading a locally cached image stream.
+     * This is a cache problem, not evidence that the online source is unhealthy.
+     */
+    suspend fun observeImageStreamReadFailure(error: Throwable) {
+        if (error is CancellationException) return
+        sourceObservation.observe(
+            operation = tachiyomi.domain.source.health.SourceOperation.IMAGE_CACHE_READ,
+            outcome = tachiyomi.domain.source.health.SourceOperationOutcome.FAILURE,
+            origin = tachiyomi.domain.source.health.ObservationOrigin.CACHE,
+            sourceId = manga?.source,
+            correlationId = UUID.randomUUID().toString(),
+            failureClass = tachiyomi.domain.source.health.SourceFailureClass.CACHE_FAILURE,
+            exceptionType = error.javaClass.simpleName,
+        )
+    }
+
+    /**
      * The chapter id of the currently loaded chapter. Used to restore from process kill.
      */
     private var chapterId = savedState.get<Long>("chapter_id") ?: -1L

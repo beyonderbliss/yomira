@@ -54,6 +54,7 @@ internal class HttpPageLoader(
     private var chunkProcessJob: Job? = null
     private val downloadJobs = ConcurrentHashMap<Int, Job>()
     private val pageAttempts = ConcurrentHashMap<Int, AtomicInteger>()
+    private val pageCorrelations = ConcurrentHashMap<Int, String>()
 
     /** The page being read, which downloads are planned around. */
     @Volatile
@@ -67,7 +68,7 @@ internal class HttpPageLoader(
      */
     override suspend fun getPages(): List<ReaderPage> {
         val correlationId = UUID.randomUUID().toString()
-        val cachedPages = chapterCache.getPageList(chapter.chapter)
+        val cachedPages = chapterCache.getPageList(chapter.chapter, correlationId)
         val pages = if (cachedPages != null) {
             sourceObservation.observe(
                 operation = SourceOperation.PAGE_LIST,
@@ -322,7 +323,7 @@ internal class HttpPageLoader(
      * @param page the page whose source image has to be downloaded.
      */
     private suspend fun internalLoadPage(page: ReaderPage, force: Boolean = false) {
-        val correlationId = UUID.randomUUID().toString()
+        val correlationId = pageCorrelations.computeIfAbsent(page.index) { UUID.randomUUID().toString() }
         val attemptNumber = pageAttempts.computeIfAbsent(page.index) { AtomicInteger() }.incrementAndGet()
         try {
             if (page.imageUrl.isNullOrEmpty()) {
@@ -358,7 +359,7 @@ internal class HttpPageLoader(
             }
             val imageUrl = page.imageUrl!!
 
-            val file = chapterCache.getImageFile(imageUrl).takeUnless { force } ?: run {
+            val file = (if (force) null else chapterCache.getImageFile(imageUrl, correlationId)) ?: run {
                 // Together, so a viewer can't attach a stream after this took the page's
                 val live = synchronized(page) {
                     page.status = Page.State.DownloadImage
@@ -386,7 +387,7 @@ internal class HttpPageLoader(
                 }
 
                 try {
-                    chapterCache.putImage(imageUrl, response, live)
+                    chapterCache.putImage(imageUrl, response, live, correlationId)
                         .also {
                             live?.finish()
                             sourceObservation.observe(
@@ -402,21 +403,20 @@ internal class HttpPageLoader(
                 } catch (e: Throwable) {
                     live?.finish(e)
                     if (e is CancellationException) throw e
-                    sourceObservation.observe(
-                        operation = SourceOperation.IMAGE_DOWNLOAD,
-                        outcome = SourceOperationOutcome.FAILURE,
-                        origin = ObservationOrigin.NETWORK,
-                        sourceId = source.id,
-                        correlationId = correlationId,
-                        durationMs = System.currentTimeMillis() - startedAt,
-                        failureClass = if (e is ImageResponseReadException) {
-                            SourceFailureClass.CONNECTION_INTERRUPTED
-                        } else {
-                            SourceFailureClass.CACHE_FAILURE
-                        },
-                        exceptionType = e.javaClass.simpleName,
-                        attemptNumber = attemptNumber,
-                    )
+                    if (e is ImageResponseReadException) {
+                        sourceObservation.observe(
+                            operation = SourceOperation.IMAGE_DOWNLOAD,
+                            outcome = SourceOperationOutcome.FAILURE,
+                            origin = ObservationOrigin.NETWORK,
+                            sourceId = source.id,
+                            correlationId = correlationId,
+                            durationMs = System.currentTimeMillis() - startedAt,
+                            failureClass = SourceFailureClass.CONNECTION_INTERRUPTED,
+                            exceptionType = e.javaClass.simpleName,
+                            attemptNumber = attemptNumber,
+                        )
+                    }
+                    // Cache write failures are recorded by ChapterCache and must not lower source health.
                     throw e
                 }
             }

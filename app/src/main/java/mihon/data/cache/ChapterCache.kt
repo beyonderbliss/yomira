@@ -64,25 +64,25 @@ class ChapterCache(
 
     suspend fun readableSize(): String = Formatter.formatFileSize(context, pageLists.totalSize() + images.totalSize())
 
-    suspend fun getPageList(chapter: Chapter): List<Page>? {
+    suspend fun getPageList(chapter: Chapter, correlationId: String = UUID.randomUUID().toString()): List<Page>? {
         val startedAt = System.currentTimeMillis()
         val input = try {
             pageLists.open(chapter.key)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt, exceptionType = e.javaClass.simpleName)
+            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt, exceptionType = e.javaClass.simpleName, correlationId = correlationId)
             throw e
         }
         if (input == null) {
-            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.SKIPPED, startedAt = startedAt, cacheHit = false)
+            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.SKIPPED, startedAt = startedAt, cacheHit = false, correlationId = correlationId)
             return null
         }
         return try {
             json.decodeFromString(withContext(Dispatchers.IO) { input.bufferedReader().use { it.readText() } })
-                .also { observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.SUCCESS, startedAt = startedAt, cacheHit = true) }
+                .also { observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.SUCCESS, startedAt = startedAt, cacheHit = true, correlationId = correlationId) }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt, cacheHit = true, exceptionType = e.javaClass.simpleName)
+            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt, cacheHit = true, exceptionType = e.javaClass.simpleName, correlationId = correlationId)
             logcat(LogPriority.WARN, e) { "Failed to read page list from cache" }
             pageLists.remove(chapter.key)
             null
@@ -107,7 +107,7 @@ class ChapterCache(
     /**
      * The image's file, or null when it isn't cached.
      */
-    suspend fun getImageFile(imageUrl: String): File? {
+    suspend fun getImageFile(imageUrl: String, correlationId: String = UUID.randomUUID().toString()): File? {
         val startedAt = System.currentTimeMillis()
         return try {
             images.get(imageUrl).also { file ->
@@ -116,6 +116,7 @@ class ChapterCache(
                     if (file == null) SourceOperationOutcome.SKIPPED else SourceOperationOutcome.SUCCESS,
                     startedAt = startedAt,
                     cacheHit = file != null,
+                    correlationId = correlationId,
                 )
             }
         } catch (e: Exception) {
@@ -126,6 +127,7 @@ class ChapterCache(
                 SourceFailureClass.CACHE_FAILURE,
                 startedAt,
                 exceptionType = e.javaClass.simpleName,
+                correlationId = correlationId,
             )
             throw e
         }
@@ -146,7 +148,7 @@ class ChapterCache(
      * @param live also receives the bytes as they arrive.
      */
     @Throws(IOException::class)
-    suspend fun putImage(imageUrl: String, response: Response, live: DownloadStream? = null): File {
+    suspend fun putImage(imageUrl: String, response: Response, live: DownloadStream? = null, correlationId: String = UUID.randomUUID().toString()): File {
         val startedAt = System.currentTimeMillis()
         return try {
             response.body.use { body ->
@@ -172,6 +174,7 @@ class ChapterCache(
                     SourceOperationOutcome.SUCCESS,
                     startedAt = startedAt,
                     cacheHit = false,
+                    correlationId = correlationId,
                 )
             }
         } catch (e: Exception) {
@@ -196,12 +199,13 @@ class ChapterCache(
         startedAt: Long,
         cacheHit: Boolean? = null,
         exceptionType: String? = null,
+        correlationId: String = UUID.randomUUID().toString(),
     ) {
         sourceObservation.observe(
             operation = operation,
             outcome = outcome,
             origin = ObservationOrigin.CACHE,
-            correlationId = UUID.randomUUID().toString(),
+            correlationId = correlationId,
             durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0),
             failureClass = failureClass,
             exceptionType = exceptionType,

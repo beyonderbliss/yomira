@@ -141,9 +141,17 @@ class PagerPageHolder(
         progressIndicator?.setProgress(0)
 
         val streamFn = page.stream ?: return
+        val buffer = try {
+            withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            logcat(LogPriority.ERROR, e)
+            if (page.chapter.pageLoader?.isLocal == false) viewer.activity.viewModel.observeImageStreamReadFailure(e)
+            withContext(Dispatchers.Main) { setError(e) }
+            return
+        }
 
         try {
-            val buffer = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
             // Splitting, merging and sampling the background decode the image, which is CPU work
             val (source, isAnimated, background) = withContext(Dispatchers.Default) {
                 val source = viewer.simplePaged.processPagedImage(item, buffer, viewer is L2RPagerViewer) {
@@ -152,9 +160,7 @@ class PagerPageHolder(
                 val isAnimated = ImageUtil.isAnimatedAndSupported(source)
                 val background = if (!isAnimated && viewer.general.automaticBackground) {
                     ImageUtil.chooseBackground(context, source.peek().inputStream())
-                } else {
-                    null
-                }
+                } else null
                 Triple(source, isAnimated, background)
             }
             withContext(Dispatchers.Main) {
@@ -169,19 +175,14 @@ class PagerPageHolder(
                         landscapeZoom = viewer.paged.page.landscapeZoom,
                     ),
                 )
-                if (!isAnimated) {
-                    pageBackground = background
-                }
+                if (!isAnimated) pageBackground = background
                 removeErrorLayout()
             }
         } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             logcat(LogPriority.ERROR, e)
-            if (page.chapter.pageLoader?.isLocal == false) {
-                viewer.activity.viewModel.observeImageDecodeFailure(e)
-            }
-            withContext(Dispatchers.Main) {
-                setError(e)
-            }
+            if (page.chapter.pageLoader?.isLocal == false) viewer.activity.viewModel.observeImageDecodeFailure(e)
+            withContext(Dispatchers.Main) { setError(e) }
         }
     }
 

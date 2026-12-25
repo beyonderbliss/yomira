@@ -186,9 +186,17 @@ class WebtoonPageHolder(
         progressIndicator.setProgress(0)
 
         val streamFn = page?.stream ?: return
+        val buffer = try {
+            withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            logcat(LogPriority.ERROR, e)
+            if (page?.chapter?.pageLoader?.isLocal == false) viewer.activity.viewModel.observeImageStreamReadFailure(e)
+            withContext(Dispatchers.Main) { setError(e) }
+            return
+        }
 
         try {
-            val buffer = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
             // Splitting and merging decode the image, which is CPU work
             val (source, isAnimated) = withContext(Dispatchers.Default) {
                 val source = viewer.simpleLongStrip.page.processStripImage(buffer)
@@ -208,13 +216,10 @@ class WebtoonPageHolder(
                 removeErrorLayout()
             }
         } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             logcat(LogPriority.ERROR, e)
-            if (page?.chapter?.pageLoader?.isLocal == false) {
-                viewer.activity.viewModel.observeImageDecodeFailure(e)
-            }
-            withContext(Dispatchers.Main) {
-                setError(e)
-            }
+            if (page?.chapter?.pageLoader?.isLocal == false) viewer.activity.viewModel.observeImageDecodeFailure(e)
+            withContext(Dispatchers.Main) { setError(e) }
         }
     }
 
