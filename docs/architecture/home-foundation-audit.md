@@ -1,0 +1,96 @@
+# Home Foundation — Repository Audit
+
+**Status:** Initial implementation audit  
+**Branch:** `feature/home-experience-foundation`  
+**Base commit:** `741e26ab327ca1b3e5462d1292a48ba2e00446b5` (`main`)  
+**Audit scope:** Existing Home shell, top-level navigation, library/history/update data paths, and boundaries for the first Home implementation.  
+**Evidence:** Source files inspected at the base commit; this is not a runtime or build verification.
+
+## 1. Executive finding
+
+Yomira already has a `HomeScreen` entry point, but it currently acts as the top-level navigation shell. It opens the Library tab by default. There is no dedicated personalized Home content tab or Home-specific ViewModel in the inspected baseline.
+
+This means the first Home milestone is not a new application shell. It is a new product surface integrated into the existing Navigation 3 and Material Navigation Suite structure.
+
+## 2. Verified current structure
+
+### 2.1 App entry and navigation
+
+- `mihon/core/navigation/AppNavGraph.kt` registers `HomeRoute` and renders `HomeScreen()`.
+- `eu/kanade/tachiyomi/ui/home/HomeScreen.kt` owns `TopLevelRoute`, the tab navigator, adaptive bottom navigation/rail, and tab event routing.
+- The initial tab is currently `TopLevelRoute.Library`.
+- The current visible tabs are Library, Updates, History, Browse, and More.
+- The Home shell uses Navigation 3, `NavigationSuiteScaffold`, saveable tab state, and the existing predictive-back decorator.
+- `TabEvent` is already used to route cross-tab actions. Existing deep links and navigation events must remain compatible.
+
+### 2.2 Existing data surfaces
+
+- Library content is provided by `LibraryTab` and `LibraryViewModel`.
+- The Library ViewModel already composes favorite manga, categories, filters, and related library state. It also has a next-unread-chapter path used by the existing Continue Reading action.
+- Reading history is provided by `HistoryTab` and `HistoryViewModel`, backed by `GetHistory` and `GetNextChapters`.
+- Updates are provided by `UpdatesTab` and `UpdatesViewModel`, backed by the existing `GetUpdates` flow and Mihon's update pipeline.
+- Manga detail navigation uses `MangaRoute`; chapter reading is launched through the existing `ReaderActivity` intent path.
+- Existing cover loading and presentation components should be reused where their contracts fit. Home must not introduce a parallel cover downloader/cache.
+
+## 3. Product constraints carried into implementation
+
+The Home plan and Source Health contract are planning/architecture documents, not proof that all described capabilities exist at runtime.
+
+The first implementation must preserve these boundaries:
+
+1. Render useful local state without waiting for network access.
+2. Keep Home data access read-only with respect to Mihon-owned reading/library state unless a user explicitly performs an existing action.
+3. Do not infer that a title is liked merely because it was opened or read.
+4. Exclude incognito activity from personalization.
+5. Do not equate metadata presence with a verified reading source.
+6. Do not make recommendations depend on Source Health runtime APIs until the relevant branch work is integrated and the actual interface is verified.
+7. Keep reader page loading and the reader's own next-page prefetch outside Home scheduling.
+8. Any Home-owned prefetch must be bounded, cancellable, and deferred while reading or when resource pressure warrants it.
+9. Do not replace Mihon's existing update, library, history, extension, reader, or image-cache pipelines merely to populate Home.
+
+## 4. Navigation question
+
+The product plan proposes five primary destinations: Home, Library, Updates, Browse, and More. The current Mihon-derived shell has five destinations but uses History in place of Home.
+
+History placement was explicitly left open in the product plan. A practical candidate is to keep History accessible from More while reserving the primary navigation slot for Home. This is a recommendation to validate against the existing More UX, not a silently finalized product decision.
+
+Implementation must preserve access to History and avoid an accidental sixth primary destination unless a deliberate product decision changes the navigation model.
+
+## 5. First implementation boundary
+
+Recommended first vertical slice:
+
+- Add a dedicated Home destination and make it the initial destination.
+- Keep Library, Updates, Browse, and More behavior intact.
+- Preserve History access while resolving its placement in the primary navigation.
+- Start with local, already-available data: Continue Reading, recent reading context, and existing update summaries where they can be reused safely.
+- Use existing Manga and Chapter navigation routes.
+- Provide independent loading/empty/error states for Home sections.
+- Do not introduce external metadata providers, recommendation ranking, Source Health integration, VPN automation, or new remote networking in this first slice.
+
+The initial Home slice should prove the screen architecture and data boundaries before introducing personalization or discovery providers.
+
+## 6. Files inspected
+
+- `app/src/main/java/eu/kanade/tachiyomi/ui/home/HomeScreen.kt`
+- `app/src/main/java/mihon/core/navigation/AppNavGraph.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryTab.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/library/LibraryViewModel.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/history/HistoryTab.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/history/HistoryViewModel.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/updates/UpdatesTab.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/updates/UpdatesViewModel.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/more/MoreTab.kt`
+- `app/src/main/java/eu/kanade/presentation/more/MoreScreen.kt`
+
+## 7. Not yet verified
+
+- Runtime behavior, recomposition cost, and navigation behavior on Android devices.
+- Build and test status for this branch.
+- Whether the current Home plan's proposed section ordering and History placement are the final UX.
+- Exact reusable APIs and efficient query shapes for a Home-specific read model.
+- Any universal priority guarantee across extension-owned HTTP clients; the current product plan explicitly requires an implementation audit before making such a claim.
+
+---
+
+This audit records the baseline and safe implementation boundary. It does not claim that Home UI, recommendation logic, or resource scheduling has been implemented.
