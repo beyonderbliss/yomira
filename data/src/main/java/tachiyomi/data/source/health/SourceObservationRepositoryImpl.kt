@@ -17,7 +17,7 @@ class SourceObservationRepositoryImpl(
 ) : SourceObservationRepository {
 
     override suspend fun record(event: SourceHealthEvent) {
-        database.sourceHealthEventQueries.insertEvent(
+        database.source_health_eventQueries.insertEvent(
             eventId = event.eventId,
             correlationId = event.correlationId,
             sourceId = event.sourceId,
@@ -52,19 +52,19 @@ class SourceObservationRepositoryImpl(
             "limit must be between 1 and $MAX_READ_LIMIT"
         }
 
-        return database.sourceHealthEventQueries
+        return database.source_health_eventQueries
             .getRecentEvents(limit, SourceHealthEventMapper::map)
             .awaitAsList()
     }
 
     override suspend fun prune(nowEpochMs: Long) {
         val cutoffEpochMs = (nowEpochMs - RETENTION_AGE_MS).coerceAtLeast(0L)
-        database.sourceHealthEventQueries.deleteOlderThan(cutoffEpochMs)
-        database.sourceHealthEventQueries.deleteExcessEvents(MAX_RETAINED_EVENTS)
+        database.source_health_eventQueries.deleteOlderThan(cutoffEpochMs)
+        database.source_health_eventQueries.deleteExcessEvents(MAX_RETAINED_EVENTS)
     }
 
     override suspend fun clearAll() {
-        database.sourceHealthEventQueries.deleteAllEvents()
+        database.source_health_eventQueries.deleteAllEvents()
     }
 
     private companion object {
