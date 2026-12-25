@@ -19,7 +19,6 @@ class SourceHealthEvaluatorTest {
         assessment.confidence shouldBe SourceHealthConfidence.LOW
     }
 
-
     @Test
     fun `repeated timeouts are degraded but not high confidence source failure`() {
         val events = listOf(
@@ -108,7 +107,6 @@ class SourceHealthEvaluatorTest {
         assessments.single { it.operation == SourceOperation.IMAGE_DECODE }.status shouldBe
             SourceHealthStatus.UNKNOWN
     }
-
 
     @Test
     fun `old failures do not combine with one fresh failure to declare source failure`() {
