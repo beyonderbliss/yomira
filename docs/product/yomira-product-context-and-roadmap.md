@@ -265,3 +265,234 @@ At the time this document was written:
 ---
 
 **End of Ruby's initial context contribution.**
+
+
+---
+
+# Geb's Independent Product and Engineering Context
+
+**Contributor:** Geb  
+**Context revision:** 1.0  
+**Repository branch inspected:** `feature/source-health-p0-1-event-foundation`  
+**Comparison baseline:** `main` at `431721f86dada68cb171b9378f51d62cbdf770f9`  
+**Purpose:** Add Geb's independently accumulated product and engineering knowledge. This section supplements Ruby's contribution; it does not replace or silently reconcile it.
+
+> Evidence labels used below: **VERIFIED** means directly confirmed in repository files or Git history; **OBSERVED** means directly visible in current implementation but not necessarily validated by runtime tests; **HYPOTHESIS** means plausible but unverified; **RECOMMENDATION** means proposed next action. Nyx's explicit product decisions remain authoritative.
+
+## G.1 Product understanding from Geb's perspective
+
+### VERIFIED — product foundation
+
+- Yomira is being developed as a personal Android manga reader derived from Mihon, not as a greenfield reader.
+- The intended strategy is evolutionary: preserve the inherited reader/library/source machinery where it works, then add Yomira-owned capabilities at narrow boundaries.
+- The product's value should come from making the user's reading environment easier to maintain and understand, not from adding AI for its own sake.
+- The name Yomira is selected.
+- The source repository is intentionally public. This is a source-code visibility decision, not an instruction to publish installable APKs.
+- Nyx has discussed keeping source code and private build artifacts in separate repositories. The intended arrangement is a public source repository and a separate private binary/build repository. The latter is a planning decision in this context; its creation and end-to-end publishing flow are not verified here.
+
+### OBSERVATION — the reader must remain the product, not become a passenger
+
+Yomira's intelligence, diagnostics, network tooling, and automation should be subordinate to the core reading experience. The user must still be able to open the library, read downloaded chapters, and use ordinary reader functions when optional intelligence, remote services, VPN services, or source diagnosis are unavailable.
+
+A feature that makes the reader slower, less reliable, or dependent on a network service needs a measurable benefit before it is accepted.
+
+### RECOMMENDATION — separate product availability from source availability
+
+The product should distinguish at least:
+- The reader/application is available.
+- An installed extension can be loaded.
+- An extension repository can be reached and trusted.
+- A particular source operation succeeds.
+- A source is reachable under the current network context.
+- A chapter or image is available locally from cache.
+
+These are different states. A single “online/offline” or “source healthy/broken” indicator would erase useful distinctions.
+
+## G.2 Architecture and implementation knowledge
+
+### VERIFIED — inherited Android application structure
+
+The repository remains a Mihon-derived multi-module Android/Kotlin application. Existing reader, extension, source, cache, database, and update paths are already substantial and interconnected. The safest extension strategy is additive integration at stable boundaries, not replacement of those subsystems.
+
+The Source Health branch introduces a Yomira-owned domain/data/application slice:
+
+- Domain types under `domain/.../source/health`, including `SourceHealthEvent`, `SourceObservation`, `SourceOperation`, failure classes, outcomes, cache context, and network context.
+- SQLDelight persistence under `data/src/main/sqldelight/tachiyomi/data/source_health_event.sq`, with migration `23.sqm`.
+- Data mapping and repository implementation under `data/.../source/health`.
+- Application observation service and Android network-context provider under `app/.../source/health`.
+- Reader integration in `HttpPageLoader`, `ChapterCache`, `ReaderViewModel`, and the pager/webtoon page holders.
+- Startup initialization invokes local observation retention pruning.
+
+The branch comparison against `main` reports 25 commits ahead and no commits behind. Its current diff includes 25 changed files, among them the Source Health foundation, YCP 1.1, and this product-context document. This is a branch comparison, not evidence that the work has been merged or built.
+
+### OBSERVED — current Source Health foundation
+
+The inspected branch contains:
+- An immutable event model with event and correlation identifiers, source/extension identity, operation, timestamp, duration, outcome, failure class, HTTP status, exception type, network context, cache context, attempt number, and origin.
+- A best-effort observation service. Persistence/context errors are swallowed so diagnostics should not break normal reader operations; coroutine cancellation is deliberately rethrown.
+- Device-level network context including transport, VPN-active state, validated-network state, and configured DoH provider.
+- Local SQLDelight event persistence, recent-event retrieval, clear-all support, and pruning after 30 days or beyond 10,000 retained events.
+- Reader instrumentation for page-list retrieval, image download/cache operations, and image stream/decode failures.
+- A branch-level schema migration numbered 23.
+
+These are source-inspection findings. They do not certify runtime correctness, complete operation coverage, or successful build/test execution.
+
+### OBSERVED — implementation coverage is not yet the full contract
+
+The contract describes a broader observation surface than the current branch diff demonstrates. The inspected changes add reader/page-loader/cache observation, but the branch diff does not show equivalent instrumentation for all of:
+- Extension loading.
+- Repository retrieval/parsing/trust.
+- Manga search.
+- Manga details.
+- Chapter-list retrieval.
+- Every custom HTTP client used by extensions.
+
+The operation enum already contains several of these operation identifiers. An enum entry is not proof that a corresponding runtime observation point exists.
+
+### VERIFIED — build identity work exists on a separate branch
+
+A separate branch, `feature/yomira-continuous-development`, is three commits ahead of `main` and contains:
+- The custom application ID change from `app.mihon` to `app.yomira`.
+- A debug suffix `.dev`, making the debug application ID `app.yomira.dev`.
+- A manually triggered Yomira development workflow and development documentation.
+
+The Source Health branch still has `applicationId = "app.mihon"`. The two branches are independent siblings from the same main baseline; neither branch currently includes the other's changes. This means package identity and build automation must be reconciled during integration rather than assuming either branch already contains the complete combined state.
+
+## G.3 Additional product plans known to Geb
+
+These plans arose in direct product discussions with Nyx but are not yet fully represented in Ruby's product-context contribution.
+
+### OBSERVED — app-scoped VPN integration
+
+Nyx and Geb discussed an implementation involving:
+- VPN functionality scoped to Yomira rather than routing the entire device's traffic.
+- OpenVPN as the VPN technology/integration direction.
+- VPN Gate as a potential source of community-operated VPN endpoints.
+- Automatic selection/rotation of VPN endpoints as a convenience goal.
+
+This is product planning, not an implemented feature. The current Source Health contract explicitly says that diagnostics must not automatically enable/configure VPN or DNS, and that network tests/changes remain user-controlled. That constraint is important and must not be silently ignored.
+
+### RECOMMENDATION — reconcile VPN automation as two separate concerns
+
+Do not combine diagnostic observation with network control:
+
+1. **Source Health observation** records the network context and compares results. It must never silently change the user's network.
+2. **Yomira VPN feature**, if Nyx confirms the intended automation, is a separate, explicit user-configured capability. It may offer an opt-in policy for Yomira-scoped routing and endpoint selection/rotation, with visible connection state, user override, a clear off switch, and no claim that a request used a VPN unless routing is actually verified.
+
+Automatic selection is not the same as silently connecting. The product must define whether automation may only recommend an endpoint, may connect after prior opt-in, or must ask each time. This is a product/security decision still requiring a precise contract.
+
+### HYPOTHESIS — VPN Gate endpoint quality is a material operational risk
+
+Community VPN endpoints can vary in availability, latency, throughput, geography, and trust. A rotation mechanism that optimizes only for “connection succeeded” may select slow or unreliable endpoints, trigger source rate limits, or create confusing changes in source availability.
+
+### RECOMMENDATION — treat endpoint selection as a measured, user-controlled subsystem
+
+If implemented, endpoint selection should consider freshness of endpoint data, connection success, latency, stability, and user-selected constraints. Do not equate a VPN endpoint's advertised location with guaranteed egress location or a successful tunnel with successful access to a manga source. Keep endpoint data and connection credentials out of diagnostic event records.
+
+## G.4 Repository, build, and distribution strategy
+
+### VERIFIED — current repository state
+
+At inspection time:
+- `main` is the repository default branch and contains the Source Health Contract v1.0 commit.
+- `feature/source-health-p0-1-event-foundation` is 25 commits ahead of `main`, with the observation foundation and shared-context documentation.
+- `feature/yomira-continuous-development` is 3 commits ahead of `main`, with the custom app identity and manually triggered development build workflow.
+- No merge of either feature branch is implied by these facts.
+
+### RECOMMENDATION — keep source and binary access separate
+
+A public source repository can coexist with private APK distribution. The public repository should contain source, documentation, and build definitions; the private repository should receive installable build outputs if Nyx wants binaries restricted.
+
+Do not upload Yomira APKs as public Actions artifacts in the source repository if the intent is private binary distribution. A public repository's workflow artifacts should be treated as publicly accessible to users with repository read access. The publishing workflow must target the private binary repository and use a narrowly scoped secret/token. Signing material must remain in encrypted secrets, never in source control.
+
+### OBSERVED — update-safe installation has identity constraints
+
+For Android to install a new APK as an update while preserving app-private data, the package/application ID and signing certificate must match, and the incoming version code must not be lower than the installed version. Changing the application ID creates a separate Android app identity; it does not migrate Mihon's private app data automatically. A backup/migration path is therefore needed before the first switch from the Mihon package identity to Yomira.
+
+The stable signing key must be retained across development builds. Losing or changing it prevents in-place updates signed by the previous key.
+
+### RECOMMENDATION — integrate build work after branch reconciliation
+
+Before treating the development pipeline as ready:
+- Reconcile `app.yomira` with the Source Health branch rather than allowing the debug workflow to build the old `app.mihon` identity.
+- Ensure debug and release identities are intentional and documented.
+- Store signing keys and passwords only in repository/environment secrets.
+- Publish APK artifacts only to the private build repository if binary privacy is required.
+- Include commit SHA, build ID, variant, and ABI in build metadata so observation reports can identify the exact APK under test.
+- Keep Actions manually triggered or otherwise narrowly scoped; documentation-only and routine changes should not cause unnecessary builds.
+- Verify update installation on the actual Android device before claiming data-preserving updates work.
+
+## G.5 Priorities from Geb's perspective
+
+The following sequence is recommended to reduce rework and protect the reader.
+
+### Priority 0 — establish one coherent integration baseline
+- Reconcile the two active feature branches and preserve both contributors' work.
+- Confirm the package/application ID and debug/release identity.
+- Confirm schema migration ordering and branch compatibility.
+- Keep YCP 1.1 and product context in the integrated baseline.
+- Do not trigger an app build solely to merge documentation; use focused static checks where appropriate.
+
+### Priority 1 — complete and verify the Observation Foundation
+- Audit each event field against the Source Health Contract.
+- Verify best-effort observation cannot alter reader outcomes or cancellation behavior.
+- Verify correlation IDs connect page-list, image URL, download, cache, and decode stages where they belong to one logical read.
+- Ensure cache outcomes never masquerade as live network success.
+- Add focused tests for event mapping, retention, failure classification inputs, cancellation, and persistence failure.
+- Confirm user-accessible diagnostic-data clearing before treating the privacy requirement as complete.
+
+### Priority 2 — expand observation coverage
+- Add extension/repository/source-operation boundaries in a way that covers custom extension clients without replacing Mihon's network stack.
+- Distinguish extension/repository health from website/source health.
+- Instrument image response-body consumption separately from local cache-write failure.
+- Avoid double-counting events when multiple wrappers observe the same operation.
+
+### Priority 3 — build deterministic health assessment
+- Use operation- and network-context-scoped evidence.
+- Add confidence, freshness, and explicit unknown states.
+- Keep observed facts separate from possible causes.
+- Do not let one HTTP status, timeout, or DNS failure mark a source dead.
+
+### Priority 4 — integrate user-controlled recovery and optional network tools
+- Source alternatives must be validated by manga identity and chapter structure before migration is offered.
+- Preserve original source/progress until explicit approval.
+- Design the OpenVPN/VPN Gate feature separately from the Source Health classifier.
+- Make any automatic VPN behavior opt-in and transparent, subject to Nyx's final product decision.
+
+### Priority 5 — personal library intelligence and discovery
+- Start with local, explainable signals.
+- Separate explicit preference from inferred preference.
+- Exclude incognito activity.
+- Keep optional AI behind narrow interfaces and do not send manga content, credentials, cookies, or unrestricted private URLs.
+
+## G.6 Findings and discrepancies to reconcile with Ruby's context
+
+1. **Public source vs private product distribution — clarification needed.** Ruby's context describes Yomira as a private personal-use project and says public distribution is not established. Nyx has explicitly selected a public source repository and discussed a separate private binary repository. These statements are compatible if “private” describes intended use/binary distribution rather than source visibility. The document should state that distinction explicitly.
+
+2. **VPN automation — an unrecorded product discussion and a contract boundary.** Geb has context that Nyx discussed app-scoped OpenVPN integration and automated VPN Gate endpoint selection/rotation. Ruby's context and the Source Health Contract correctly prohibit diagnostics from changing VPN/DNS automatically. The product should record the VPN feature as a separate proposal and define its opt-in/consent semantics before implementation.
+
+3. **Observation coverage — planned taxonomy vs actual instrumentation.** Ruby's roadmap accurately describes broad Source Health goals, but the current code diff only demonstrates a subset of observation points. Keep “enum/model exists”, “instrumentation exists”, and “behavior is tested” as three distinct completion states.
+
+4. **Contract taxonomy mismatch — verified documentation inconsistency.** The Source Health Contract's operation table in section 3 omits `page_list_cache_read` and `page_list_cache_write`, while the implementation's `SourceOperation` enum and reader/cache code include both. The contract should list both operations so its normative taxonomy matches the implementation.
+
+5. **Retention and clear-data UX — implementation gap to verify.** The repository layer currently prunes events after 30 days and caps storage at 10,000 events, and exposes `clearAll()`. The inspected changes do not establish a user-facing settings/control path for clearing diagnostics. The privacy requirement should not be marked complete until that path exists and is tested.
+
+6. **Network context semantics — keep the current caution.** Android's active network capabilities can report a VPN transport and configured DoH preference, but this is device-level context. It does not prove that a specific extension request used the VPN tunnel or a particular DNS resolver. The contract's warning is correct and should remain.
+
+7. **Build identity branches are not yet integrated.** The custom package identity and build workflow are on a separate branch from the Source Health implementation. A combined integration baseline must reconcile them before producing installable APKs.
+
+## G.7 Open questions and evidence required
+
+- Which exact VPN behavior does Nyx want automated: endpoint discovery only, automatic connection after prior opt-in, or per-session confirmation?
+- Which VPN Gate endpoint metadata is trustworthy enough to use, and how will stale/unsafe endpoints be excluded?
+- Which extension operations can be observed reliably without changing extension behavior or missing custom HTTP clients?
+- Are there tests covering event persistence, retention, mapper round-trips, cancellation, and best-effort failure handling on the active branch?
+- Where will the user inspect and clear Source Health records?
+- What is the approved migration/backup path from an installed Mihon package to the new Yomira package?
+- Will the private binary repository be created and used as the sole artifact destination before the first externally downloadable APK is produced?
+
+These are not blockers to continuing safe Observation Foundation work. They are blockers only for the respective features or claims that depend on their answers.
+
+---
+
+**End of Geb's independent context contribution.**
