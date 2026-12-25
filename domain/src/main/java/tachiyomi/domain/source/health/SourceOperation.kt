@@ -14,6 +14,8 @@ enum class SourceOperation {
     CHAPTER_LIST,
 
     PAGE_LIST,
+    PAGE_LIST_CACHE_READ,
+    PAGE_LIST_CACHE_WRITE,
     IMAGE_URL,
     IMAGE_DOWNLOAD,
 
