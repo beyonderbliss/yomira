@@ -103,21 +103,25 @@ class SourceHealthEvaluator(
         byOperation.values.forEach { keys ->
             val contexts = keys.filter { it.networkContext != null }
             for (failedKey in contexts) {
-                val failedEvents = grouped.getValue(failedKey)
-                val failedAt = failedEvents
-                    .filter {
-                        it.outcome == SourceOperationOutcome.FAILURE &&
-                            it.failureClass == SourceFailureClass.HTTP_ACCESS_DENIED
-                    }
-                    .maxOfOrNull { it.occurredAtEpochMs } ?: continue
+                val latestFailureContextEvent = grouped.getValue(failedKey)
+                    .filter { it.origin == ObservationOrigin.NETWORK }
+                    .maxByOrNull { it.occurredAtEpochMs } ?: continue
+                if (
+                    latestFailureContextEvent.outcome != SourceOperationOutcome.FAILURE ||
+                    latestFailureContextEvent.failureClass != SourceFailureClass.HTTP_ACCESS_DENIED
+                ) {
+                    continue
+                }
 
+                val failedAt = latestFailureContextEvent.occurredAtEpochMs
                 val successfulKeys = contexts.filter { successKey ->
-                    successKey != failedKey &&
-                        grouped.getValue(successKey).any { event ->
-                            event.outcome == SourceOperationOutcome.SUCCESS &&
-                                event.origin == ObservationOrigin.NETWORK &&
-                                absoluteDifference(event.occurredAtEpochMs, failedAt) <= NETWORK_COMPARISON_WINDOW_MS
-                        }
+                    if (successKey == failedKey) return@filter false
+                    val latestSuccessContextEvent = grouped.getValue(successKey)
+                        .filter { it.origin == ObservationOrigin.NETWORK }
+                        .maxByOrNull { it.occurredAtEpochMs }
+                    latestSuccessContextEvent?.outcome == SourceOperationOutcome.SUCCESS &&
+                        absoluteDifference(latestSuccessContextEvent.occurredAtEpochMs, failedAt) <=
+                        NETWORK_COMPARISON_WINDOW_MS
                 }
 
                 if (successfulKeys.isNotEmpty()) {
@@ -140,8 +144,11 @@ class SourceHealthEvaluator(
         val latest = ordered.first()
         val ageMs = (nowEpochMs - latest.occurredAtEpochMs).coerceAtLeast(0L)
         val stale = ageMs > STALE_AFTER_MS
-        val failures = ordered.filter { it.outcome == SourceOperationOutcome.FAILURE }
-        val successes = ordered.filter { it.outcome == SourceOperationOutcome.SUCCESS }
+        val freshEvents = ordered.filter {
+            (nowEpochMs - it.occurredAtEpochMs).coerceAtLeast(0L) <= STALE_AFTER_MS
+        }
+        val failures = freshEvents.filter { it.outcome == SourceOperationOutcome.FAILURE }
+        val successes = freshEvents.filter { it.outcome == SourceOperationOutcome.SUCCESS }
         val challengeCount = failures.count { it.failureClass == SourceFailureClass.CHALLENGE_PROTECTED }
         val deterministicFailures = failures.filter {
             it.failureClass != null && it.failureClass in DETERMINISTIC_SOURCE_FAILURES
@@ -220,7 +227,7 @@ class SourceHealthEvaluator(
             confidence = confidence,
             assessedAtEpochMs = nowEpochMs,
             lastObservedAtEpochMs = latest.occurredAtEpochMs,
-            evidenceEventIds = ordered.take(MAX_EVIDENCE_EVENT_IDS).map { it.eventId },
+            evidenceEventIds = freshEvents.take(MAX_EVIDENCE_EVENT_IDS).map { it.eventId },
             reasonCodes = reasons,
             isStale = stale,
         )
