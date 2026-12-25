@@ -1,6 +1,6 @@
 # Yomira Collaboration Protocol (YCP)
 
-**Version:** 1.0  
+**Version:** 1.1  
 **Status:** Active collaboration protocol  
 **Applies to:** All contributors and AI agents working on Yomira, including Ruby and Geb  
 **Product authority:** Nyx
@@ -87,6 +87,54 @@ The Git repository—not separate chat histories—is the durable shared context
 - At the end of a work session, leave a concise status: what changed, where it changed, what was validated, and what remains.
 
 If chat context is unavailable, recover the state from the repository before asking Nyx to repeat information already recorded there.
+
+### 6.1 Shared Engineering Context (SEC)
+
+YCP uses a Shared Engineering Context (SEC): a lightweight body of repository-backed knowledge that allows Ruby and Geb to work from the same engineering understanding without requiring synchronous handoffs.
+
+The repository is the durable shared context, but it does not automatically synchronize separate chat sessions or guarantee that a contributor has seen a new commit. Each contributor must inspect the latest relevant repository state when starting or resuming work.
+
+SEC distinguishes three kinds of information:
+
+- **Durable knowledge:** architecture and API contracts, system invariants, data models, accepted technical decisions and their rationale, platform constraints, and explicit product direction. Record this in the appropriate existing architecture, decision, or product document.
+- **Working knowledge:** verified discoveries about implementation behavior, audit findings, reproducible bugs, test results, operational constraints, and unresolved risks that materially affect current work. Record these near the relevant code, issue, active-work note, or focused discovery document.
+- **Ephemeral context:** untested ideas, temporary reasoning, discarded approaches, and details that do not change the current understanding or next action. Do not preserve these by default.
+
+Do not create a document for every discovery. Prefer updating an existing relevant document or recording the evidence alongside the code/change. Create a new document only when the information has lasting value and no suitable home exists.
+
+### 6.2 Knowledge-sharing loop
+
+The same loop applies regardless of whether Ruby or Geb discovers the information:
+
+1. **Discover:** inspect code, behavior, tests, or other reliable evidence.
+2. **Classify:** decide whether the finding is durable, working, or merely ephemeral.
+3. **Record:** persist material findings in the smallest appropriate repository location.
+4. **Act:** resolve the issue directly when it is safe and within the agreed direction; do not stop at a report if useful action is available.
+5. **Reconcile:** update the record when implementation or evidence changes, and mark obsolete conclusions as superseded.
+
+A useful finding should include enough context for another contributor to continue independently: the affected area, observed behavior, evidence or reproduction path, impact, and current status. Keep this proportional; a tiny obvious fix does not need a formal report.
+
+### 6.3 Evidence and freshness
+
+When recording findings, distinguish their confidence and lifecycle. Use these labels where they add clarity:
+
+- `verified` — confirmed by source inspection, a reproducible test, or direct tool evidence.
+- `observed` — directly seen, but not yet independently reproduced or fully explained.
+- `hypothesis` — a plausible explanation that still needs validation.
+- `superseded` — no longer current; retain only when the history is useful.
+
+Prefer exact file paths, symbols, commit SHAs, test commands, and concise outputs over recollection. Include the environment or conditions when they materially affect reproducibility.
+
+Before relying on a previous finding, check whether later commits or tests have changed it. Update or supersede stale notes rather than allowing contradictory records to accumulate.
+
+### 6.4 Minimal synchronization rules
+
+- **Read before action:** inspect the latest relevant contracts, implementation, and recent changes before continuing.
+- **Write after material discovery:** record knowledge that changes system understanding or affects another contributor's next decision.
+- **Update after meaningful change:** keep documentation aligned when behavior, invariants, contracts, or operational assumptions change.
+- **Do not wait for acknowledgment:** routine repository updates are available for the other contributor to pick up asynchronously.
+- **Do not duplicate:** one maintained source is better than parallel notes with uncertain freshness.
+- **Do not over-document:** no mandatory report for every small edit, no approval gate for routine documentation, and no requirement to preserve every thought from a chat.
 
 ## 7. Testing, builds, and automation
 
