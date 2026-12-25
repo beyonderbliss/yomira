@@ -3,7 +3,7 @@
 **Version:** 1.0  
 **Status:** Architecture baseline  
 **Scope:** Source Observation, Network Context, Health Assessment, and Source Caretaker  
-**Implementation status:** The observation foundation and deterministic Source Health Evaluator v1 are partially implemented on `integration/yomira-branch-reconciliation`; these changes are not integrated into `main`. This document records the normative contract and branch-scoped implementation evidence. Unimplemented integration points are not implied to be complete.
+**Implementation status:** The observation foundation and deterministic Source Health Evaluator v1 are partially implemented on `integration/home-source-health-sync`. PR [#2](https://github.com/beyonderbliss/yomira/pull/2) is open with `main` as its head and this integration branch as its base; the Source Health work is not yet integrated into `main`. This document records the normative contract and branch-scoped implementation evidence. Unimplemented integration points are not implied to be complete.
 
 ## 1. Purpose
 
@@ -329,7 +329,7 @@ Prefer narrow observers, wrappers, or decorators at stable boundaries. Do not re
 
 ### 11.1 Verified observation coverage audit — 2026-12-25
 
-Audit scope: current implementation on `integration/yomira-branch-reconciliation`. “Observed” means a call to the existing local `SourceObservation` contract was found in the runtime path; it does not imply runtime/device validation.
+Audit scope: implementation on `integration/home-source-health-sync` at the integration snapshot `4d91694618dd1adb2e2febfbb4d910b4ade10f5e` (2026-12-25). “Observed” means a call to the existing local `SourceObservation` contract was found in the runtime path; it does not imply runtime/device validation.
 
 | Operation / area | Current implementation evidence | Coverage |
 |---|---|---|
@@ -370,6 +370,18 @@ The new observers make no extra network requests. Source identity is retained; t
 #### Audit conclusion
 
 The reader pipeline has the strongest coverage: live page-list, image URL, image download, cache stages, and image-processing failures are already observed. `manga_search` and `manga_details` are now instrumented at their existing call boundaries. Remaining coverage gaps include extension loading and repository retrieval; these should be addressed at their existing manager/repository boundaries, not by expanding the reader pipeline or replacing Mihon state management.
+
+
+#### 11.3 Home integration boundary — 2026-12-25
+
+The Home foundation is currently contributed from main through PR #2 and is not yet merged into this integration branch.
+
+- The current Home slice is local-first Continue Reading and reuses the existing reading/history path.
+- Home does not call SourceHealthEvaluator, trigger source probes, or add network requests.
+- Source Health does not own Home navigation, recommendation ranking, or reading-history presentation.
+- This is an intentional phase boundary, not a missing runtime dependency. A later Home feature may consume Source Health assessments through a separately reviewed interface when the product behavior requires it.
+
+Do not describe Home and Source Health as runtime-integrated until such an interface is implemented and verified. The current reconciliation is a branch-level coexistence step that preserves both foundations, not completion of the future Home recommendation/source-availability experience.
 
 ## 12. Acceptance criteria
 
