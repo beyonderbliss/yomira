@@ -77,7 +77,12 @@ class WebtoonPageHolder(
         refreshLayoutParams()
 
         frame.onImageLoaded = { onImageDecoded() }
-        frame.onImageLoadError = { error -> setError(error) }
+        frame.onImageLoadError = { error ->
+            if (error != null && page?.chapter?.pageLoader?.isLocal == false) {
+                scope.launch { viewer.activity.viewModel.observeImageDecodeFailure(error) }
+            }
+            setError(error)
+        }
         frame.onScaleChanged = { viewer.activity.hideMenu() }
     }
 
@@ -204,6 +209,9 @@ class WebtoonPageHolder(
             }
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e)
+            if (page?.chapter?.pageLoader?.isLocal == false) {
+                viewer.activity.viewModel.observeImageDecodeFailure(e)
+            }
             withContext(Dispatchers.Main) {
                 setError(e)
             }
