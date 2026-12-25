@@ -1,10 +1,10 @@
 # Home Foundation — Repository Audit
 
-**Status:** Implementation foundation in progress  
-**Branch:** `feature/home-experience-foundation`  
-**Base commit:** `741e26ab327ca1b3e5462d1292a48ba2e00446b5` (`main`)  
+**Status:** Initial Home foundation merged into `main`; Android device smoke test pending  
+**Implementation branch:** `feature/home-experience-foundation`  
+**Baseline commit:** `741e26ab327ca1b3e5462d1292a48ba2e00446b5` (`main` at audit start)  
 **Audit scope:** Existing Home shell, top-level navigation, library/history/update data paths, and boundaries for the first Home implementation.  
-**Evidence:** Source files inspected at the base commit; this is not a runtime or build verification.
+**Evidence:** Baseline source inspection, post-merge GitHub state, and Run #18 CI results; no Android device/runtime test is claimed.
 
 ## 1. Executive finding
 
@@ -97,7 +97,7 @@ The initial Home slice should prove the screen architecture and data boundaries 
 This audit records the baseline and safe implementation boundary. The current Home UI is an initial local Continue Reading foundation; recommendation logic and resource scheduling have not been implemented.
 
 
-## 8. Current implementation checkpoint
+## 8. Initial implementation checkpoint (pre-merge)
 
 The first navigation and Home foundation change is committed on this branch:
 
@@ -157,3 +157,18 @@ The existing release workflow remains guarded by an upstream-repository conditio
 - The PR validation workflow initially used the mutable `actions/setup-java@v6.3.0` release tag after an earlier resolver failure.
 - Verified the official `v6.3.0` tag currently resolves to commit `d1374f8ac74474200d16ef8ecee22c7ae7a51880` in the upstream `actions/setup-java` repository, then pinned the workflow to that exact commit to match the repository's immutable-action reference policy.
 - This is a CI supply-chain hardening change only; a fresh workflow run must validate the pinned reference before merge.
+
+
+## 10. Post-merge checkpoint — 2026-12-25
+
+The initial Home foundation has been integrated into the public repository's `main` branch.
+
+- Pull request: [#1 — Home foundation: navigation and local Continue Reading](https://github.com/beyonderbliss/yomira/pull/1).
+- Merge method: Squash and merge.
+- Merge commit: `2230e2b04b4974e870ce24a84f179ec432a0543b`.
+- Merged source head: `8f70cb83d0297ab3e5b5a996dcc261a7f9d4f886`.
+- GitHub Actions Run #18 completed successfully for that exact source head: `spotlessCheck`, `testDebugUnitTest`, and `verifySqlDelightMigration` all passed.
+- The public workflow remains validation-only; it does not assemble or publish an APK and does not use the persistent APK signing key.
+- The merge does not establish Android device/runtime correctness. Home/Continue Reading, History entry from More, and Back navigation still require a device smoke test using a privately signed build.
+
+The feature branch remains present after squash merge. Other active branches are not automatically rebased or reset by this merge; inspect their current heads and coordinate before reconciling any diverged work.
