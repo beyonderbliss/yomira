@@ -1,19 +1,38 @@
 # Yomira Branch Reconciliation Plan
 
-**Status:** Audit complete; integration not started  
+**Status:** Historical source-branch audit; current integration status recorded in §1.1  
 **Prepared:** 2026-12-25  
-**Scope:** `feature/source-health-p0-1-event-foundation` and `feature/yomira-continuous-development`  
+**Historical scope:** `feature/source-health-p0-1-event-foundation` and `feature/yomira-continuous-development`  
 **Execution constraint:** Planning/documentation only. No merge, rebase, cherry-pick, build, or GitHub Actions run is authorized by this plan.
 
-## 1. Executive decision
+## 1. Historical executive decision (superseded)
+
+The recommendation below was written before the dedicated integration branch and PR #2 existed. It is retained as historical context, not as the current execution plan.
 
 Use `feature/source-health-p0-1-event-foundation` as the proposed integration base because it contains the current Source Health / Observation Layer work and the shared collaboration and product-context documents. Preserve `feature/yomira-continuous-development` as the source of the Yomira application identity and its manual development-build workflow.
 
 Do not merge either branch wholesale yet. First create a dedicated integration branch from the Source Health branch, then transplant the small, reviewed set of continuous-development changes. Keep both source branches unchanged until integration has passed its validation gates.
 
-This is a technical recommendation, not permission to change application identity or migrate user data. The final package identity and migration policy remain product-owner decisions.
+This was a technical recommendation, not permission to change application identity or migrate user data. The final package identity and migration policy remain product-owner decisions.
 
-## 2. Verified branch snapshot
+## 1.1 Current integration status — 2026-12-25
+
+The active reconciliation is now tracked by PR [#2 — Sync Home foundation into Source Health integration candidate](https://github.com/beyonderbliss/yomira/pull/2).
+
+| Item | Current verified state |
+|---|---|
+| PR state | Open; not merged |
+| PR direction | `main` → `integration/home-source-health-sync` |
+| PR head | `main` at `3b08ae821de00590ce27e26694759ca0d87ceeec` |
+| PR base snapshot | `integration/home-source-health-sync` at `4d91694618dd1adb2e2febfbb4d910b4ade10f5e` |
+| Live branch relationship | Diverged; integration branch has 85 commits not in `main`, while `main` has 8 commits not in the integration branch |
+| Merge base | `431721f86dada68cb171b9378f51d62cbdf770f9` |
+
+The PR brings the Home foundation into the Source Health integration candidate. The Home contribution establishes the Home primary destination, moves History under More without removing its existing screen, and adds the local-first Continue Reading slice. It does not yet consume Source Health assessments or add recommendation/network behavior. That separation is intentional for this phase.
+
+The earlier source-branch comparison below remains useful for understanding why the integration branch exists, but its proposed branch-creation/transplant sequence is no longer the active plan. Do not use its old head SHAs as current branch references; refresh PR and branch refs before any merge or build decision.
+
+## 2. Historical source-branch snapshot
 
 Comparison was performed against the live GitHub refs on 2026-12-25.
 
@@ -47,7 +66,7 @@ The Source Health branch contains the Observation / Source Health implementation
 
 The comparison showed no additional shared changed path beyond `app/build.gradle.kts`. This makes the application Gradle file the known direct content conflict; it does not remove the need for integration validation.
 
-## 3. Confirmed integration risks
+## 3. Historical integration risks to re-check
 
 ### R1 — Application identity conflict
 
@@ -93,7 +112,7 @@ The Continuous Development branch changes `applicationId`, but keeps the Kotlin/
 
 This audit inspected refs, diffs, and selected source/configuration files. It did not run Gradle, unit tests, migration verification, an APK build, or an install/upgrade test.
 
-## 4. Recommended integration sequence
+## 4. Historical integration sequence (superseded by §1.1)
 
 ### Phase A — Preserve and stage
 
