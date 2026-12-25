@@ -1,9 +1,6 @@
 name: Yomira Integration Check
 
 on:
-  push:
-    branches:
-      - 'integration/**'
   workflow_dispatch:
 
 concurrency:
@@ -14,8 +11,8 @@ permissions:
   contents: read
 
 jobs:
-  domain-tests:
-    name: Yomira Integration Check
+  integration-check:
+    name: Repository Integration Check
     runs-on: ubuntu-26.04
     timeout-minutes: 60
 
