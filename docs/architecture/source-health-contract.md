@@ -351,7 +351,7 @@ Audit scope: current implementation on `integration/yomira-branch-reconciliation
 Implemented at the existing Mihon operation boundaries:
 
 - Global search and migration search share `SearchViewModel`; both record one `MANGA_SEARCH` event per source attempt. Migration search therefore uses the same observation path without a separate observer. Search text and filters are not persisted.
-- Source browse records one `MANGA_SEARCH` event per requested page. Popular/latest listings are intentionally not mislabeled as search.
+- Source browse records one `MANGA_SEARCH` event per requested page. Popular/latest listings are intentionally not mislabeled as search. In the data module, `HttpSource` is classified as `NETWORK`; other source implementations remain `UNKNOWN` because the data module does not depend on Mihon's `source-local` implementation. This avoids a reverse module dependency solely to label local sources.
 - A completed empty search response is a successful operation. The paging layer may still return its existing `NoResultsException` to preserve UI behavior; that sentinel is not classified as a source failure.
 - Cancellation is rethrown and is not recorded as a failure. Existing paging error results and global-search error UI remain unchanged.
 - `UpdateMangaFromRemote` records `MANGA_DETAILS` around `update.manga()`. This operation is observed even when `updateDetails` is false because Mihon still calls the method to obtain remote memo/details data.
