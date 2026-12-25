@@ -152,6 +152,30 @@ class SourceHealthEvaluatorTest {
         evaluator.evaluate(events, now).any { it.status == SourceHealthStatus.NETWORK_RESTRICTED } shouldBe false
     }
 
+
+    @Test
+    fun `stale access denied does not restrict a fresh successful network context`() {
+        val vpnOff = NetworkContextSnapshot(NetworkTransport.WIFI, false, true, null)
+        val vpnOn = NetworkContextSnapshot(NetworkTransport.VPN, true, true, null)
+        val events = listOf(
+            event(
+                "stale-denied",
+                at = now - 2L * DAY_MS,
+                failureClass = SourceFailureClass.HTTP_ACCESS_DENIED,
+                networkContext = vpnOff,
+            ),
+            event(
+                "fresh-success",
+                outcome = SourceOperationOutcome.SUCCESS,
+                failureClass = null,
+                at = now,
+                networkContext = vpnOn,
+            ),
+        )
+
+        evaluator.evaluate(events, now).any { it.status == SourceHealthStatus.NETWORK_RESTRICTED } shouldBe false
+    }
+
     @Test
     fun `stale evidence is reported as unknown`() {
         val assessment = evaluator.evaluate(
