@@ -18,7 +18,6 @@ import tachiyomi.domain.source.health.SourceObservation
 import tachiyomi.domain.source.health.SourceOperation
 import tachiyomi.domain.source.health.SourceOperationOutcome
 import tachiyomi.domain.source.repository.SourcePagingSource
-import tachiyomi.source.local.isLocal
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -132,7 +131,6 @@ class NoResultsException : Exception()
 
 private fun Source.observationOrigin(): ObservationOrigin = when {
     this is HttpSource -> ObservationOrigin.NETWORK
-    isLocal() -> ObservationOrigin.LOCAL
     else -> ObservationOrigin.UNKNOWN
 }
 
