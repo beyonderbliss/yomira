@@ -152,7 +152,6 @@ class SourceHealthEvaluatorTest {
         evaluator.evaluate(events, now).any { it.status == SourceHealthStatus.NETWORK_RESTRICTED } shouldBe false
     }
 
-
     @Test
     fun `stale access denied does not restrict a fresh successful network context`() {
         val vpnOff = NetworkContextSnapshot(NetworkTransport.WIFI, false, true, null)
