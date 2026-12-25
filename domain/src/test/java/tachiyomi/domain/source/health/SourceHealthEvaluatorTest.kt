@@ -109,6 +109,51 @@ class SourceHealthEvaluatorTest {
             SourceHealthStatus.UNKNOWN
     }
 
+
+    @Test
+    fun `old failures do not combine with one fresh failure to declare source failure`() {
+        val events = listOf(
+            event("old-1", at = now - 2 * DAY_MS, failureClass = SourceFailureClass.PARSE_FAILURE),
+            event("old-2", at = now - 2 * DAY_MS + 1_000, failureClass = SourceFailureClass.PARSE_FAILURE),
+            event("old-3", at = now - 2 * DAY_MS + 2_000, failureClass = SourceFailureClass.PARSE_FAILURE),
+            event("fresh", at = now, failureClass = SourceFailureClass.PARSE_FAILURE),
+        )
+
+        val assessment = evaluator.evaluate(events, now).single()
+
+        assessment.status shouldBe SourceHealthStatus.UNKNOWN
+        assessment.evidenceEventIds shouldBe listOf("fresh")
+    }
+
+    @Test
+    fun `older success does not imply current network restriction after later failure`() {
+        val vpnOff = NetworkContextSnapshot(NetworkTransport.WIFI, false, true, null)
+        val vpnOn = NetworkContextSnapshot(NetworkTransport.VPN, true, true, null)
+        val events = listOf(
+            event(
+                "denied",
+                at = now,
+                failureClass = SourceFailureClass.HTTP_ACCESS_DENIED,
+                networkContext = vpnOff,
+            ),
+            event(
+                "old-success",
+                outcome = SourceOperationOutcome.SUCCESS,
+                failureClass = null,
+                at = now - 2_000,
+                networkContext = vpnOn,
+            ),
+            event(
+                "later-timeout",
+                failureClass = SourceFailureClass.TIMEOUT,
+                at = now - 1_000,
+                networkContext = vpnOn,
+            ),
+        )
+
+        evaluator.evaluate(events, now).any { it.status == SourceHealthStatus.NETWORK_RESTRICTED } shouldBe false
+    }
+
     @Test
     fun `stale evidence is reported as unknown`() {
         val assessment = evaluator.evaluate(
