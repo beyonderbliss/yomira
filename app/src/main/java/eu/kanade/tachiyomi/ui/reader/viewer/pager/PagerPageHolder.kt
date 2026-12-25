@@ -146,7 +146,9 @@ class PagerPageHolder(
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             logcat(LogPriority.ERROR, e)
-            if (page.chapter.pageLoader?.isLocal == false) viewer.activity.viewModel.observeImageStreamReadFailure(e)
+            if (page.chapter.pageLoader?.isLocal == false) {
+                viewer.activity.viewModel.observeImageStreamReadFailure(e)
+            }
             withContext(Dispatchers.Main) { setError(e) }
             return
         }
@@ -181,7 +183,9 @@ class PagerPageHolder(
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             logcat(LogPriority.ERROR, e)
-            if (page.chapter.pageLoader?.isLocal == false) viewer.activity.viewModel.observeImageDecodeFailure(e)
+            if (page.chapter.pageLoader?.isLocal == false) {
+                viewer.activity.viewModel.observeImageDecodeFailure(e)
+            }
             withContext(Dispatchers.Main) { setError(e) }
         }
     }
