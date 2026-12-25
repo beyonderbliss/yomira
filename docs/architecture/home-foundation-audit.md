@@ -142,3 +142,11 @@ The existing release workflow remains guarded by an upstream-repository conditio
 - The formatter's exact diff showed that `MaterialSymbols` and `Book` were present but placed before the remaining `mihon.core.navigation.*` imports. Spotless requires the complete navigation import group first, followed by `mihon.icons.*`.
 - Corrected `HomeScreen.kt` by moving those two icon imports after `rememberPredictiveBackNavEntryDecorator`, preserving both required symbols and matching the formatter's reported order.
 - This correction is source-inspected only at this point. A fresh CI run must confirm `spotlessCheck`; compilation, unit tests, and SQLDelight remain unverified.
+
+
+### Final review update — Run #15 and documentation reconciliation
+
+- Run #15 (commit `5e7e3bc3b5a0bbcf6d0f8eb26ddd0ba3e921b337`) completed successfully: `spotlessCheck`, `testDebugUnitTest`, and `verifySqlDelightMigration` all passed. The test-report upload was correctly skipped because unit tests did not fail.
+- The run validates source formatting, compilation/unit-test execution, and SQLDelight migration verification. It does not constitute an Android device/runtime UI test.
+- Final diff review found that the copied `source-health-contract.md` described Evaluator v1 as implemented, while the Home PR does not include evaluator code and the inspected Source Health branch contains the observation foundation rather than an evaluator implementation. The contract was corrected to distinguish the observation foundation on `feature/source-health-p0-1-event-foundation` from the still-specified, not-yet-implemented evaluator behavior. This avoids treating a contract as proof of runtime implementation.
+- The Home PR remains open and unmerged. A new CI run is required for this documentation-only correction before the PR can be considered fully validated.
