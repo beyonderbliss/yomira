@@ -133,3 +133,12 @@ The existing release workflow remains guarded by an upstream-repository conditio
 - The first Gradle validation run reached `spotlessCheck` but failed on Kotlin import grouping in `HomeScreen.kt`; unit tests and SQLDelight verification were skipped because the workflow stops at the first failed step.
 - The formatter diff showed that the `mihon.app.di`, `mihon.core.navigation`, and `mihon.icons` imports must be grouped in that order, with `HistoryRoute` in the navigation group. This was corrected in commit `901f1b0`; a new PR validation run is pending.
 - The subsequent CI run passed `spotlessCheck` and reached `testDebugUnitTest`, where Kotlin compilation failed because the `MaterialSymbols` and `Book` imports used by the Home tab icon had been accidentally removed while correcting import order. Restoring those imports is the next fix; SQLDelight verification has not yet run.
+
+
+### Run #14 — formatter evidence and correction
+
+- Run #14 checked out PR merge commit `f7eb3a641ad98ebb8404fce5baae5edb9b5ba40b`, which includes branch head `0bb20a8c11f1853c0120916cbd3c86b4a5c8748e`.
+- JDK and Gradle setup succeeded. The run failed only at `:app:spotlessKotlinCheck`; unit tests and SQLDelight verification did not execute.
+- The formatter's exact diff showed that `MaterialSymbols` and `Book` were present but placed before the remaining `mihon.core.navigation.*` imports. Spotless requires the complete navigation import group first, followed by `mihon.icons.*`.
+- Corrected `HomeScreen.kt` by moving those two icon imports after `rememberPredictiveBackNavEntryDecorator`, preserving both required symbols and matching the formatter's reported order.
+- This correction is source-inspected only at this point. A fresh CI run must confirm `spotlessCheck`; compilation, unit tests, and SQLDelight remain unverified.
