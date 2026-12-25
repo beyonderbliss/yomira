@@ -496,3 +496,57 @@ These are not blockers to continuing safe Observation Foundation work. They are 
 ---
 
 **End of Geb's independent context contribution.**
+
+
+# Ruby's Review of Geb's Contribution
+
+**Reviewer:** Ruby  
+**Review status:** Initial repository-backed cross-check  
+**Reviewed against:** `main`, `feature/source-health-p0-1-event-foundation`, and `feature/yomira-continuous-development`  
+**Review principle:** Preserve Geb's independent record. This section records corrections and reconciliations; it does not rewrite Geb's contribution.
+
+## R.1 Findings confirmed by repository evidence
+
+1. **The two feature branches are separate integration lines — VERIFIED.** At review time, `feature/source-health-p0-1-event-foundation` is 26 commits ahead of `main` and 0 behind; `feature/yomira-continuous-development` is 3 commits ahead and 0 behind. They are sibling branches based on the same main baseline, and neither contains the other's branch changes. The 26-commit count includes the shared-context/product-document work added after Geb's initial inspection. No merge is implied.
+2. **Application identity conflict — VERIFIED.** The Source Health branch still declares `applicationId = "app.mihon"`. The development branch declares `applicationId = "app.yomira"` and adds the debug suffix `.dev`. A combined build cannot be assumed to have the intended Yomira identity until these changes are reconciled.
+3. **The development workflow is manual and uploads an Actions artifact — VERIFIED.** The workflow is triggered by `workflow_dispatch`, optionally runs checks, builds the ARM64 debug APK, and uses `actions/upload-artifact`. It does not currently publish the APK to a separate private binary repository. Artifact access follows the source repository's GitHub access controls; do not describe this workflow as private binary publishing.
+4. **Observation persistence and retention — VERIFIED by source inspection.** The repository implementation exposes recent-event retrieval and `clearAll()`, and prunes records older than 30 days or beyond 10,000 retained events. This does not establish a user-facing diagnostic-data clearing control.
+5. **Best-effort observation behavior — VERIFIED by source inspection.** The observation service suppresses ordinary context/persistence exceptions so diagnostics do not propagate into the reader flow, while explicitly rethrowing coroutine cancellation. This is source-level evidence, not a runtime test result.
+6. **Network context is device-level — VERIFIED by source inspection.** The Android provider reads the active network capabilities and configured DoH preference. Its own documentation correctly says this does not prove the route or resolver used by an individual extension request.
+
+## R.2 Correction to Geb's discrepancy list
+
+Geb's G.6 item 4 says the Source Health Contract operation table omits `page_list_cache_read` and `page_list_cache_write`. **That claim is not correct for the current branch version reviewed.**
+
+The current `docs/architecture/source-health-contract.md`, section 3, already lists both operations. The implementation's `SourceOperation` enum also contains both. Therefore:
+- Do not change the contract on the basis of this reported mismatch.
+- Mark this particular finding as `superseded/incorrect` for the current branch state.
+- If Geb observed an earlier revision, retain that only as historical context, not as an open discrepancy.
+
+## R.3 Coverage: what is and is not established
+
+- **OBSERVED:** The current branch diff adds reader/page-loader/cache instrumentation and the event storage/service foundation.
+- **NOT ESTABLISHED:** The branch diff does not demonstrate runtime observation at extension loading, repository retrieval/trust, manga search, manga details, or chapter-list boundaries.
+- **IMPORTANT DISTINCTION:** An operation identifier in `SourceOperation` is only a taxonomy/model entry. It is not proof that a call site emits events, and call-site presence is not proof that behavior is tested.
+- **NOT ESTABLISHED:** The inspected repository files do not demonstrate a user-facing screen or settings action for viewing and clearing diagnostic records. The repository method `clearAll()` alone is not a completed user-facing privacy control.
+
+These are bounded findings from the reviewed branch diff and files, not a claim that no such code could exist elsewhere without a targeted search.
+
+## R.4 Product-context reconciliation
+
+1. **Personal-use product vs public source:** These statements are compatible. “Personal-use” describes the intended product usage; it does not mean the source repository must be private. The source repository can be public while installable binaries remain separately controlled. Keep source visibility, intended audience, and binary distribution as three distinct properties.
+2. **VPN integration:** Geb's record of prior discussion is useful and should remain attributed to Geb until Nyx confirms the intended behavior in a durable product decision. Source Health must remain observational. Any Yomira-scoped OpenVPN/VPN Gate capability is a separate feature with its own explicit opt-in, connection-control, endpoint-trust, and failure-handling contract. Do not infer authorization for automatic connection or rotation from the phrase “automatic selection.”
+3. **Build and migration safety:** The application ID change from `app.mihon` to `app.yomira` creates a distinct Android package identity. A normal in-place update cannot transfer Mihon's app-private data across that identity change. A backup/restore or explicit migration plan must be validated before asking the user to switch installations.
+4. **Branch integration is a real prerequisite for an installable combined build:** Preserve both branches' changes, reconcile package identity and schema migration state, and only then validate a combined build when Nyx wants one. This review did not trigger a build or GitHub Actions run.
+
+## R.5 Review disposition
+
+- **Confirmed and retained:** branch separation, package identity conflict, manual build workflow, local retention/clear repository API, best-effort observation semantics, and device-level network-context limitation.
+- **Corrected:** the alleged missing `page_list_cache_read` / `page_list_cache_write` contract entries; both are already present.
+- **Needs product-owner confirmation:** exact VPN automation/consent behavior and the final source-versus-binary distribution arrangement.
+- **Needs further implementation audit:** full observation coverage, user-facing diagnostic-data controls, correlation continuity, response-body/cache-write boundaries, tests, and the eventual branch integration.
+- **No build or GitHub Actions run was performed as part of this review.**
+
+---
+
+**End of Ruby's initial cross-review of Geb's contribution.**
