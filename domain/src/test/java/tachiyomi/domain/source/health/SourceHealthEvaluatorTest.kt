@@ -19,6 +19,21 @@ class SourceHealthEvaluatorTest {
         assessment.confidence shouldBe SourceHealthConfidence.LOW
     }
 
+
+    @Test
+    fun `repeated timeouts are degraded but not high confidence source failure`() {
+        val events = listOf(
+            event("timeout-1", at = now - 2_000, failureClass = SourceFailureClass.TIMEOUT),
+            event("timeout-2", at = now - 1_000, failureClass = SourceFailureClass.TIMEOUT),
+            event("timeout-3", at = now, failureClass = SourceFailureClass.TIMEOUT),
+        )
+
+        val assessment = evaluator.evaluate(events, now).single()
+
+        assessment.status shouldBe SourceHealthStatus.DEGRADED
+        assessment.confidence shouldBe SourceHealthConfidence.MEDIUM
+    }
+
     @Test
     fun `repeated operation-specific parse failures indicate source failure`() {
         val events = listOf(
