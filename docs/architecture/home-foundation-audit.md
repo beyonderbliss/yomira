@@ -150,3 +150,10 @@ The existing release workflow remains guarded by an upstream-repository conditio
 - The run validates source formatting, compilation/unit-test execution, and SQLDelight migration verification. It does not constitute an Android device/runtime UI test.
 - Final diff review found that the copied `source-health-contract.md` described Evaluator v1 as implemented, while the Home PR does not include evaluator code and the inspected Source Health branch contains the observation foundation rather than an evaluator implementation. The contract was corrected to distinguish the observation foundation on `feature/source-health-p0-1-event-foundation` from the still-specified, not-yet-implemented evaluator behavior. This avoids treating a contract as proof of runtime implementation.
 - The Home PR remains open and unmerged. A new CI run is required for this documentation-only correction before the PR can be considered fully validated.
+
+
+### Final review — workflow action pinning
+
+- The PR validation workflow initially used the mutable `actions/setup-java@v6.3.0` release tag after an earlier resolver failure.
+- Verified the official `v6.3.0` tag currently resolves to commit `d1374f8ac74474200d16ef8ecee22c7ae7a51880` in the upstream `actions/setup-java` repository, then pinned the workflow to that exact commit to match the repository's immutable-action reference policy.
+- This is a CI supply-chain hardening change only; a fresh workflow run must validate the pinned reference before merge.
