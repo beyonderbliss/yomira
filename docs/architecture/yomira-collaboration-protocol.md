@@ -1,6 +1,6 @@
 # Yomira Collaboration Protocol (YCP)
 
-**Version:** 1.1  
+**Version:** 1.2  
 **Status:** Active collaboration protocol  
 **Applies to:** All contributors and AI agents working on Yomira, including Ruby and Geb  
 **Product authority:** Nyx
@@ -58,6 +58,21 @@ Shared ownership does not mean making conflicting edits blindly.
 - Do not force-push, rewrite shared history, discard another contributor's work, or silently revert another contributor's changes.
 - If a conflict occurs, inspect both changes and reconcile them into one coherent result. Do not turn the conflict into a role-based handoff.
 - A contributor may review or improve their own work; independent review is welcome when useful, but it is not a mandatory ceremonial stage for every change.
+
+### 4.1 Parallel Work Agreement
+
+Parallel work is a temporary coordination method for advancing independent parts of Yomira at the same time. It does not establish permanent roles, exclusive ownership, or fixed responsibility boundaries.
+
+- Ruby and Geb remain peers with shared ownership of the whole Yomira codebase. Either may inspect, design, implement, test, review, or improve any area.
+- Work may be split by feature, layer, task, or temporarily available capacity. The split exists only to reduce waiting and avoid duplicated effort; it may change whenever priorities or repository conditions change.
+- Prefer independent files or components when work can safely proceed in parallel. Before overlapping edits, inspect the latest shared state and coordinate the intended change so neither contributor overwrites, duplicates, or invalidates the other's work.
+- When one task depends on a contract or behavior being changed by the other, agree on the relevant interface or stable assumption first. Continue independent investigation or implementation where possible rather than blocking the entire parallel stream.
+- Share material discoveries and changes through the repository. A contributor must not assume the other has seen a chat message or a commit; the other contributor must inspect the latest relevant repository state before continuing.
+- Reconcile parallel changes against the current implementation and tests. Resolve conflicts by preserving the intent of both changes where compatible, not by asserting task ownership.
+- Temporary task assignments do not prevent either contributor from fixing an urgent or directly actionable issue outside the current split. If doing so could collide with active work, coordinate first.
+- Parallelism is useful only when it reduces total effort. Do not split tightly coupled work merely to appear parallel, and do not add coordination overhead greater than the work being coordinated.
+
+A temporary task split should be recorded briefly when it affects another contributor's work: the current objective, relevant paths or components, known dependencies, and any expected integration point. This is working context, not a permanent assignment or a required status report for every small task.
 
 ## 5. Technical decisions
 
@@ -129,7 +144,8 @@ Before relying on a previous finding, check whether later commits or tests have 
 
 ### 6.4 Minimal synchronization rules
 
-- **Read before action:** inspect the latest relevant contracts, implementation, and recent changes before continuing.
+- **Read before action:** before starting or resuming work, read the relevant current documentation and contracts, then inspect the latest implementation, tests, and recent changes. Documentation review is part of the work, not an optional handoff step.
+- **Verify before relying:** compare documented behavior and decisions with the current code and tests. If they conflict, investigate and reconcile the discrepancy before building on either assumption.
 - **Write after material discovery:** record knowledge that changes system understanding or affects another contributor's next decision.
 - **Update after meaningful change:** keep documentation aligned when behavior, invariants, contracts, or operational assumptions change.
 - **Do not wait for acknowledgment:** routine repository updates are available for the other contributor to pick up asynchronously.
