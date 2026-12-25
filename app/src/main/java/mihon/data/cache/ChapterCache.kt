@@ -70,7 +70,7 @@ class ChapterCache(
             pageLists.open(chapter.key)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt)
+            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt, exceptionType = e.javaClass.simpleName)
             throw e
         }
         if (input == null) {
@@ -82,7 +82,7 @@ class ChapterCache(
                 .also { observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.SUCCESS, startedAt = startedAt, cacheHit = true) }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt, cacheHit = true)
+            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt, cacheHit = true, exceptionType = e.javaClass.simpleName)
             logcat(LogPriority.WARN, e) { "Failed to read page list from cache" }
             pageLists.remove(chapter.key)
             null
@@ -97,7 +97,7 @@ class ChapterCache(
             observeCache(SourceOperation.PAGE_LIST_CACHE_WRITE, SourceOperationOutcome.SUCCESS, startedAt = startedAt, cacheHit = false)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            observeCache(SourceOperation.PAGE_LIST_CACHE_WRITE, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt, cacheHit = false)
+            observeCache(SourceOperation.PAGE_LIST_CACHE_WRITE, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt, cacheHit = false, exceptionType = e.javaClass.simpleName)
             logcat(LogPriority.WARN, e) { "Failed to put page list to cache" }
         }
     }
@@ -125,6 +125,7 @@ class ChapterCache(
                 SourceOperationOutcome.FAILURE,
                 SourceFailureClass.CACHE_FAILURE,
                 startedAt,
+                exceptionType = e.javaClass.simpleName,
             )
             throw e
         }
@@ -182,6 +183,7 @@ class ChapterCache(
                 SourceFailureClass.CACHE_FAILURE,
                 startedAt,
                 cacheHit = false,
+                exceptionType = e.javaClass.simpleName,
             )
             throw e
         }
@@ -193,6 +195,7 @@ class ChapterCache(
         failureClass: SourceFailureClass? = null,
         startedAt: Long,
         cacheHit: Boolean? = null,
+        exceptionType: String? = null,
     ) {
         sourceObservation.observe(
             operation = operation,
@@ -201,7 +204,7 @@ class ChapterCache(
             correlationId = UUID.randomUUID().toString(),
             durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0),
             failureClass = failureClass,
-            exceptionType = if (failureClass == null) null else "CacheOperationException",
+            exceptionType = exceptionType,
             cacheContext = CacheContext(used = true, cacheHit = cacheHit),
         )
     }
