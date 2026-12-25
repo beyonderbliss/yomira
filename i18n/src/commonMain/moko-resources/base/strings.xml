@@ -18,6 +18,12 @@
     <string name="track">Tracking</string>
     <string name="delete_downloaded">Delete downloaded</string>
     <string name="history">History</string>
+    <string name="home">Home</string>
+    <string name="home_subtitle">Your personal manga space</string>
+    <string name="home_continue_reading">Continue reading</string>
+    <string name="home_continue">Continue</string>
+    <string name="home_no_reading">Your reading progress will appear here after you start reading.</string>
+    <string name="home_loading_error">Could not load your reading progress.</string>
     <string name="scanlator">Scanlator</string>
 
     <!-- Screen titles -->
