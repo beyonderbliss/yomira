@@ -64,7 +64,7 @@ class SourceHealthEvaluator(
         val grouped = relevantEvents.groupBy {
             AssessmentKey(it.sourceId!!, it.operation, it.networkContext)
         }
-        val networkRestrictedKeys = findNetworkRestrictedKeys(grouped)
+        val networkRestrictedKeys = findNetworkRestrictedKeys(grouped, nowEpochMs)
 
         return grouped.map { (key, groupEvents) ->
             assessGroup(
@@ -96,6 +96,7 @@ class SourceHealthEvaluator(
 
     private fun findNetworkRestrictedKeys(
         grouped: Map<AssessmentKey, List<SourceHealthEvent>>,
+        nowEpochMs: Long,
     ): Set<AssessmentKey> {
         val restricted = mutableSetOf<AssessmentKey>()
         val byOperation = grouped.keys.groupBy { it.sourceId to it.operation }
@@ -114,12 +115,14 @@ class SourceHealthEvaluator(
                 }
 
                 val failedAt = latestFailureContextEvent.occurredAtEpochMs
+                if (isStale(failedAt, nowEpochMs)) continue
                 val successfulKeys = contexts.filter { successKey ->
                     if (successKey == failedKey) return@filter false
                     val latestSuccessContextEvent = grouped.getValue(successKey)
                         .filter { it.origin == ObservationOrigin.NETWORK }
                         .maxByOrNull { it.occurredAtEpochMs }
                     latestSuccessContextEvent?.outcome == SourceOperationOutcome.SUCCESS &&
+                        !isStale(latestSuccessContextEvent.occurredAtEpochMs, nowEpochMs) &&
                         absoluteDifference(latestSuccessContextEvent.occurredAtEpochMs, failedAt) <=
                         NETWORK_COMPARISON_WINDOW_MS
                 }
@@ -142,8 +145,7 @@ class SourceHealthEvaluator(
     ): SourceHealthAssessment {
         val ordered = events.sortedByDescending { it.occurredAtEpochMs }
         val latest = ordered.first()
-        val ageMs = (nowEpochMs - latest.occurredAtEpochMs).coerceAtLeast(0L)
-        val stale = ageMs > STALE_AFTER_MS
+        val stale = isStale(latest.occurredAtEpochMs, nowEpochMs)
         val freshEvents = ordered.filter {
             (nowEpochMs - it.occurredAtEpochMs).coerceAtLeast(0L) <= STALE_AFTER_MS
         }
@@ -233,6 +235,9 @@ class SourceHealthEvaluator(
         )
     }
 
+    private fun isStale(occurredAtEpochMs: Long, nowEpochMs: Long): Boolean =
+        (nowEpochMs - occurredAtEpochMs).coerceAtLeast(0L) > STALE_AFTER_MS
+
     private data class AssessmentKey(
         val sourceId: Long,
         val operation: SourceOperation,
@@ -243,7 +248,7 @@ class SourceHealthEvaluator(
         const val DEFAULT_READ_LIMIT = 1_000L
         const val MAX_EVIDENCE_EVENT_IDS = 20
         const val STALE_AFTER_MS = 24L * 60 * 60 * 1_000
-        const val NETWORK_COMPARISON_WINDOW_MS = 7L * 24 * 60 * 60 * 1_000
+        const val NETWORK_COMPARISON_WINDOW_MS = STALE_AFTER_MS
         const val REPEATED_FAILURE_MINIMUM = 2
         const val SOURCE_FAILURE_MINIMUM = 3
 
