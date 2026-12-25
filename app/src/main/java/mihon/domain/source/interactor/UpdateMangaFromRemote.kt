@@ -7,8 +7,12 @@ import eu.kanade.domain.manga.model.hasCustomCover
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -24,14 +28,26 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaRemoteUpdate
 import tachiyomi.domain.manga.model.MangaStatus
 import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.source.health.ObservationOrigin
+import tachiyomi.domain.source.health.SourceFailureClass
+import tachiyomi.domain.source.health.SourceObservation
+import tachiyomi.domain.source.health.SourceOperation
+import tachiyomi.domain.source.health.SourceOperationOutcome
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.source.local.isLocal
 import kotlin.time.Clock
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.UUID
 import kotlin.time.Instant
 
 @Inject
 class UpdateMangaFromRemote(
     private val sourceManager: SourceManager,
+    private val extensionManager: ExtensionManager,
+    private val sourceObservation: SourceObservation,
     private val chapterRepository: ChapterRepository,
     private val mangaRepository: MangaRepository,
     private val syncChaptersWithSource: SyncChaptersWithSource,
@@ -75,7 +91,48 @@ class UpdateMangaFromRemote(
                 fetchChapters = updateChapters,
             )
             val newChapters = coroutineScope {
-                val sourceChapters = async { update.chapters() }
+                val chapterCorrelationId = UUID.randomUUID().toString()
+                val chapterExtensionId = if (updateChapters) extensionManager.getExtensionPackage(source.id) else null
+                val chapterOrigin = when {
+                    source is HttpSource -> ObservationOrigin.NETWORK
+                    source.isLocal() -> ObservationOrigin.LOCAL
+                    else -> ObservationOrigin.UNKNOWN
+                }
+                val sourceChapters = async {
+                    if (!updateChapters) return@async update.chapters()
+
+                    val startedAt = System.currentTimeMillis()
+                    try {
+                        update.chapters().also { fetchedChapters ->
+                            val emptyResult = fetchedChapters.isEmpty() && !source.isLocal()
+                            sourceObservation.observe(
+                                operation = SourceOperation.CHAPTER_LIST,
+                                outcome = if (emptyResult) SourceOperationOutcome.FAILURE else SourceOperationOutcome.SUCCESS,
+                                origin = chapterOrigin,
+                                sourceId = source.id,
+                                extensionId = chapterExtensionId,
+                                correlationId = chapterCorrelationId,
+                                durationMs = System.currentTimeMillis() - startedAt,
+                                failureClass = if (emptyResult) SourceFailureClass.EMPTY_RESULT else null,
+                            )
+                        }
+                    } catch (e: Throwable) {
+                        if (e is CancellationException) throw e
+                        sourceObservation.observe(
+                            operation = SourceOperation.CHAPTER_LIST,
+                            outcome = SourceOperationOutcome.FAILURE,
+                            origin = chapterOrigin,
+                            sourceId = source.id,
+                            extensionId = chapterExtensionId,
+                            correlationId = chapterCorrelationId,
+                            durationMs = System.currentTimeMillis() - startedAt,
+                            failureClass = e.toSourceFailureClass(),
+                            httpStatusCode = (e as? HttpException)?.code,
+                            exceptionType = e.javaClass.simpleName,
+                        )
+                        throw e
+                    }
+                }
                 val fetchedManga = update.manga()
                 val remoteManga = if (updateDetails) {
                     fetchedManga
@@ -167,4 +224,19 @@ class UpdateMangaFromRemote(
         }
         return success
     }
+}
+
+ 
+private fun Throwable.toSourceFailureClass(): SourceFailureClass = when (this) {
+    is HttpException -> when (code) {
+        401, 403 -> SourceFailureClass.HTTP_ACCESS_DENIED
+        404 -> SourceFailureClass.RESOURCE_NOT_FOUND
+        429 -> SourceFailureClass.HTTP_RATE_LIMITED
+        else -> SourceFailureClass.UNKNOWN_FAILURE
+    }
+    is UnknownHostException -> SourceFailureClass.DNS_FAILURE
+    is SocketTimeoutException -> SourceFailureClass.TIMEOUT
+    is ConnectException -> SourceFailureClass.CONNECTION_FAILURE
+    is IOException -> SourceFailureClass.CONNECTION_INTERRUPTED
+    else -> SourceFailureClass.UNKNOWN_FAILURE
 }
