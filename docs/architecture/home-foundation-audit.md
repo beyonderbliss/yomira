@@ -99,13 +99,13 @@ This audit records the baseline and safe implementation boundary. It does not cl
 
 ## 8. Current implementation checkpoint
 
-The first navigation and Home foundation change is being implemented on this branch:
+The first navigation and Home foundation change is committed on this branch:
 
 - The initial destination is Home.
 - The primary navigation contains Home, Library, Updates, Browse, and More.
 - History is opened from More through an app-level route; its existing screen and ViewModel are reused.
 - A legacy saved History tab selection is redirected to Home, and the existing History tab event is routed to the new History destination.
-- The first Home content slice is intended to read the latest reading context through the existing `GetNextChapters` and `GetManga` domain interactors and offer a direct Continue action through the existing `ReaderActivity` path.
+- The first Home content slice reads the latest reading context through the existing `GetNextChapters` and `GetManga` domain interactors and offers a direct Continue action through the existing `ReaderActivity` path. It refreshes this local reading context when the app returns to the foreground.
 - No metadata provider, recommendation engine, Source Health runtime integration, VPN automation, or new network request is introduced.
 
-**Validation status:** navigation and documentation changes are committed. Home content implementation and Android build/runtime validation remain pending.
+**Validation status:** navigation, the first local Continue Reading surface, and documentation changes are committed. Source was inspected after editing, but no Android build or runtime test has been run in this environment; device behavior remains to be validated.
