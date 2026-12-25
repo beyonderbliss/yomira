@@ -366,7 +366,7 @@ The implementation is not complete until tests demonstrate all of the following:
 - Groups assessments by source, operation, and the exact observed network-context snapshot.
 - Exposes status, confidence, assessment/last-observed timestamps, up to 20 evidence event IDs, reason codes, and staleness.
 - Uses a 24-hour freshness window. Stale evidence produces `UNKNOWN`.
-- Detects a network-context difference when an HTTP access-denied observation and a success for the same source-operation pair occur in distinct observed contexts within seven days.
+- Detects a network-context difference when an HTTP access-denied observation and a success for the same source-operation pair occur in distinct observed contexts within the 24-hour freshness window.
 - Requires at least three repeated, same-class parse/extension/repository failures without a success before returning `SOURCE_FAILURE`. Repeated timeouts, DNS failures, connection failures, and rate limits do not independently produce that status.
 - Confidence is deliberately conservative: ambiguous network failures cannot reach `HIGH`; repeated healthy results, corroborated network-context differences, or stronger deterministic failure evidence are required.
 
