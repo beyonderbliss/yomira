@@ -124,3 +124,10 @@ The public validation workflow must not assemble or publish APK artifacts and mu
 The existing release workflow remains guarded by an upstream-repository condition and is not the Yomira private signing pipeline.
 
 **Workflow change:** `.github/workflows/build.yml` was adjusted on this branch to remove the release APK build and APK/mapping artifact uploads. This policy change is source-inspected; GitHub Actions has not yet run against this branch.
+
+### CI investigation update
+
+- The first PR validation attempt failed before action setup because the pinned `actions/setup-java` SHA could not be resolved. The workflow now uses the official `v6.3.0` release ref; the subsequent run successfully resolved and downloaded the action.
+- The next run checked out the PR merge commit successfully, then stopped at `actions/dependency-review-action` with GitHub API `403 Forbidden` on the dependency-review endpoint. JDK setup, Gradle setup, formatting, unit tests, and SQLDelight migration verification were skipped.
+- Because this public fork's dependency-review endpoint is not currently accessible, the Dependency Review step was removed from this validation workflow. This does not disable compilation/tests; it removes only the unavailable API-dependent check. Reconsider it if repository dependency-graph permissions/settings are later made available.
+- The next PR run is the first attempt expected to reach actual Gradle validation. No compile/test result is available yet.
