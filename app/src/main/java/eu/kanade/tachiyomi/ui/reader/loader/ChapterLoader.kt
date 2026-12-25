@@ -16,6 +16,7 @@ import mihon.data.cache.ChapterCache
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.health.SourceObservation
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR
 import tachiyomi.source.local.LocalSource
@@ -29,6 +30,7 @@ class ChapterLoader(
     private val downloadManager: DownloadManager,
     private val downloadProvider: DownloadProvider,
     private val chapterCache: ChapterCache,
+    private val sourceObservation: SourceObservation,
     private val appScope: CoroutineScope,
     private val canLoadAhead: () -> Boolean,
     private val isBeingRead: (ReaderChapter) -> Boolean,
@@ -108,7 +110,7 @@ class ChapterLoader(
                     is Format.Epub -> EpubPageLoader(format.file.epubReader(context))
                 }
             }
-            source is HttpSource -> HttpPageLoader(chapter, source, chapterCache, appScope, canLoadAhead) {
+            source is HttpSource -> HttpPageLoader(chapter, source, chapterCache, sourceObservation, appScope, canLoadAhead) {
                 isBeingRead(chapter)
             }
             source is StubSource -> error(context.stringResource(MR.strings.source_not_installed, source.toString()))

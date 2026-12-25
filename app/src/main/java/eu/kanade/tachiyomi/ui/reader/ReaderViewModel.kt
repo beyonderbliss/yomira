@@ -91,6 +91,7 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.source.health.SourceObservation
 import tachiyomi.source.local.image.LocalCoverManager
 import tachiyomi.source.local.isLocal
 import kotlin.time.Clock
@@ -126,6 +127,7 @@ class ReaderViewModel(
     private val updateManga: UpdateManga,
     private val coverCache: CoverCache,
     private val chapterCache: ChapterCache,
+    private val sourceObservation: SourceObservation,
     private val downloadCache: DownloadCache,
 ) : ViewModel() {
 
@@ -360,6 +362,7 @@ class ReaderViewModel(
                     downloadManager,
                     downloadProvider,
                     chapterCache,
+                    sourceObservation,
                     appScope,
                     ::canLoadAhead,
                     { it === activeChapter },

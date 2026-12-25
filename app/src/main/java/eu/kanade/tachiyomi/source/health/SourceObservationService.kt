@@ -35,7 +35,7 @@ class SourceObservationService(
      * Create and persist an event with generated identifiers and timestamp.
      * Supply the same [correlationId] for operations belonging to one flow.
      */
-    suspend fun observe(
+    override suspend fun observe(
         operation: SourceOperation,
         outcome: SourceOperationOutcome,
         origin: ObservationOrigin,
