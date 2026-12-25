@@ -24,9 +24,10 @@ The active reconciliation is now tracked by PR [#2 — Sync Home foundation into
 | PR state | Open; not merged |
 | PR direction | `main` → `integration/home-source-health-sync` |
 | PR head | `main` at `3b08ae821de00590ce27e26694759ca0d87ceeec` |
-| PR base snapshot | `integration/home-source-health-sync` at `4d91694618dd1adb2e2febfbb4d910b4ade10f5e` |
+| Integration branch at the start of this documentation refresh | `4d91694618dd1adb2e2febfbb4d910b4ade10f5e` |
 | Live branch relationship | Diverged; integration branch has 85 commits not in `main`, while `main` has 8 commits not in the integration branch |
 | Merge base | `431721f86dada68cb171b9378f51d62cbdf770f9` |
+| Documentation refresh commits | `c7f2a4ad726ef879b1932ba28e9d22c636dd3281` (reconciliation plan), then `d1772980476d20f12b3cabd7135a69cbb73fa56e` (Source Health contract) |
 
 The PR brings the Home foundation into the Source Health integration candidate. The Home contribution establishes the Home primary destination, moves History under More without removing its existing screen, and adds the local-first Continue Reading slice. It does not yet consume Source Health assessments or add recommendation/network behavior. That separation is intentional for this phase.
 
