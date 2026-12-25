@@ -113,9 +113,9 @@ class SourceHealthEvaluatorTest {
     @Test
     fun `old failures do not combine with one fresh failure to declare source failure`() {
         val events = listOf(
-            event("old-1", at = now - 2 * DAY_MS, failureClass = SourceFailureClass.PARSE_FAILURE),
-            event("old-2", at = now - 2 * DAY_MS + 1_000, failureClass = SourceFailureClass.PARSE_FAILURE),
-            event("old-3", at = now - 2 * DAY_MS + 2_000, failureClass = SourceFailureClass.PARSE_FAILURE),
+            event("old-1", at = now - 2L * DAY_MS, failureClass = SourceFailureClass.PARSE_FAILURE),
+            event("old-2", at = now - 2L * DAY_MS + 1_000, failureClass = SourceFailureClass.PARSE_FAILURE),
+            event("old-3", at = now - 2L * DAY_MS + 2_000, failureClass = SourceFailureClass.PARSE_FAILURE),
             event("fresh", at = now, failureClass = SourceFailureClass.PARSE_FAILURE),
         )
 
