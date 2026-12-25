@@ -69,7 +69,7 @@ Do not uninstall the development app between builds. Do not regenerate or rotate
 
 - Manual trigger only (`workflow_dispatch`).
 - Uses the repository's pinned checkout, Java, Gradle, and artifact-upload actions.
-- Uses the existing Gradle project configuration and `assembleDebug -Pdist=ci`.
+- Builds with `assembleDebug -Pdist=ci -Pinclude-telemetry=false`; Gradle-controlled telemetry is disabled while the CI distribution keeps the updater enabled.
 - Optional checks: Spotless, debug unit tests, and SQLDelight migration verification.
 - Builds the ARM64 debug APK and uploads a seven-day artifact.
 - Does not publish a GitHub Release or alter the existing upstream-oriented build/release workflows.
