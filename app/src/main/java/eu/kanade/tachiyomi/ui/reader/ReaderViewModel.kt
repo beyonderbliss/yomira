@@ -94,6 +94,7 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.source.health.SourceObservation
 import tachiyomi.source.local.image.LocalCoverManager
 import tachiyomi.source.local.isLocal
+import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -167,6 +168,23 @@ class ReaderViewModel(
      */
     val source: Source?
         get() = state.value.source
+
+    /**
+     * Records an image-processing failure for an online reader page.
+     * Local/downloaded page loaders are deliberately excluded by the caller.
+     */
+    suspend fun observeImageDecodeFailure(error: Throwable) {
+        if (error is CancellationException) return
+        sourceObservation.observe(
+            operation = tachiyomi.domain.source.health.SourceOperation.IMAGE_DECODE,
+            outcome = tachiyomi.domain.source.health.SourceOperationOutcome.FAILURE,
+            origin = tachiyomi.domain.source.health.ObservationOrigin.LOCAL,
+            sourceId = manga?.source,
+            correlationId = UUID.randomUUID().toString(),
+            failureClass = tachiyomi.domain.source.health.SourceFailureClass.IMAGE_DECODE_FAILURE,
+            exceptionType = error.javaClass.simpleName,
+        )
+    }
 
     /**
      * The chapter id of the currently loaded chapter. Used to restore from process kill.
