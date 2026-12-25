@@ -176,6 +176,9 @@ class PagerPageHolder(
             }
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e)
+            if (page.chapter.pageLoader?.isLocal == false) {
+                viewer.activity.viewModel.observeImageDecodeFailure(e)
+            }
             withContext(Dispatchers.Main) {
                 setError(e)
             }
@@ -200,6 +203,9 @@ class PagerPageHolder(
      */
     override fun onImageLoadError(error: Throwable?) {
         super.onImageLoadError(error)
+        if (error != null && page.chapter.pageLoader?.isLocal == false) {
+            scope.launch { viewer.activity.viewModel.observeImageDecodeFailure(error) }
+        }
         setError(error)
     }
 
