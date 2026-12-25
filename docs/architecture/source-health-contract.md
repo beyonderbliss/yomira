@@ -3,7 +3,7 @@
 **Version:** 1.0  
 **Status:** Architecture baseline  
 **Scope:** Source Observation, Network Context, Health Assessment, and Source Caretaker  
-**Implementation status:** The observation foundation is implemented on `feature/source-health-p0-1-event-foundation` but is not included in this Home pull request or integrated into `main`. The deterministic Source Health Evaluator v1 is specified here; its implementation is not present in the inspected branch state. This document remains the normative target, not proof that the described runtime behavior exists.
+**Implementation status:** The observation foundation and deterministic Source Health Evaluator v1 are partially implemented on `integration/yomira-branch-reconciliation`; these changes are not integrated into `main`. This document records the normative contract and branch-scoped implementation evidence. Unimplemented integration points are not implied to be complete.
 
 ## 1. Purpose
 
@@ -327,6 +327,50 @@ Planned observation/integration points:
 
 Prefer narrow observers, wrappers, or decorators at stable boundaries. Do not replace the extension manager, source manager, reader pipeline, or migration engine merely to add health observation. Do not rely exclusively on the primary HTTP client interceptor because extensions may use custom clients.
 
+### 11.1 Verified observation coverage audit — 2026-12-25
+
+Audit scope: current implementation on `integration/yomira-branch-reconciliation`. “Observed” means a call to the existing local `SourceObservation` contract was found in the runtime path; it does not imply runtime/device validation.
+
+| Operation / area | Current implementation evidence | Coverage |
+|---|---|---|
+| `chapter_list` | `UpdateMangaFromRemote` wraps `update.chapters()`; records success, non-local empty result, and thrown failure. It supplies source ID and the loaded extension package when available. | **Partial** — `source.getMangaUpdate(...)` and `update.manga()` are outside the wrapper. An eager exception from `getMangaUpdate` is not recorded as a chapter-list event. |
+| `page_list` | `HttpPageLoader.getPages()` records cache-served results as `CACHE` and live `getPageList()` success/failure as `NETWORK`. | **Observed** |
+| `image_url` | `HttpPageLoader.internalLoadPage()` records `getImageUrl()` success/failure and page attempt number. | **Observed** |
+| `image_download` | `HttpPageLoader` records transport failures and records success only after the response body has been consumed and `ChapterCache.putImage()` completes. A response-body read failure is kept separate from local cache-write failure. | **Observed** |
+| Page-list cache read/write | `ChapterCache.getPageList()` and `putPageList()` record cache outcomes, including misses/skips and failures. | **Observed** |
+| Image cache read/write | `ChapterCache.getImageFile()` and `putImage()` record cache outcomes. | **Observed** |
+| `image_decode` | Pager and webtoon page holders report local decode/processing failures through `ReaderViewModel.observeImageDecodeFailure()`. | **Partial** — failure-only; no success event is emitted. |
+| Cached image stream read | Pager and webtoon holders report a local stream-read failure as `IMAGE_CACHE_READ` / `CACHE_FAILURE`. | **Observed** |
+| `manga_search` | Global search observes `Source.getSearchManga()` in `SearchViewModel`; source browse observes each `SourceSearchPagingSource` page request. Empty result pages are recorded as successful completed searches; generated `NoResultsException` is not recorded as a failure. Popular/latest listings remain outside this operation. | **Observed** |
+| `manga_details` | `UpdateMangaFromRemote` wraps `update.manga()` with success/failure observation, source ID, extension package when loaded, duration, and normalized failure metadata. | **Observed** |
+| `extension_load` | `ExtensionManager.loadExtensions()` updates existing loaded/not-loaded state flows, but does not emit `EXTENSION_LOAD` events. | **Missing** |
+| `repository_fetch` | Extension-store fetches flow through `ExtensionStoreRepositoryImpl` / `ExtensionStoreService`; no `REPOSITORY_FETCH` event is emitted. | **Missing** |
+
+#### 11.2 Source search and manga details instrumentation — 2026-12-25
+
+Implemented at the existing Mihon operation boundaries:
+
+- Global search and migration search share `SearchViewModel`; both record one `MANGA_SEARCH` event per source attempt. Migration search therefore uses the same observation path without a separate observer. Search text and filters are not persisted.
+- Source browse records one `MANGA_SEARCH` event per requested page. Popular/latest listings are intentionally not mislabeled as search. In the data module, `HttpSource` is classified as `NETWORK`; other source implementations remain `UNKNOWN` because the data module does not depend on Mihon's `source-local` implementation. This avoids a reverse module dependency solely to label local sources.
+- A completed empty search response is a successful operation. The paging layer may still return its existing `NoResultsException` to preserve UI behavior; that sentinel is not classified as a source failure.
+- Cancellation is rethrown and is not recorded as a failure. Existing paging error results and global-search error UI remain unchanged.
+- `UpdateMangaFromRemote` records `MANGA_DETAILS` around `update.manga()`. This operation is observed even when `updateDetails` is false because Mihon still calls the method to obtain remote memo/details data.
+- The `source.getMangaUpdate(...)` factory call remains outside both wrappers. Its contract may eagerly perform more than one operation, so attributing an eager exception specifically to details or chapter-list would be misleading. `CHAPTER_LIST` continues to observe only `update.chapters()`.
+
+The new observers make no extra network requests. Source identity is retained; the extension package is attached where the existing `ExtensionManager` can resolve it. Failure classification uses the existing normalized taxonomy. No query text, filter values, request/response bodies, or private URLs are stored.
+
+#### Coverage boundaries and interpretation
+
+- The live source map in `SourceManager` and the loaded/not-loaded extension flows already provide current availability and compatibility state. They should be read directly; a stub returned by `getOrStub()` is not proof that a live source is loaded.
+- `ExtensionManager.getExtensionPackage(sourceId)` can enrich observations with a package ID only while the extension is loaded. Reader page observations currently carry source ID but not extension package ID; this is optional metadata, not a reason to introduce a second registry.
+- `SourceHealthEvaluator` currently requires a non-null source ID. Extension-load and repository-fetch evidence without a source ID must not be forced into source-health assessments; those are separate extension/repository health dimensions.
+- Cache and image-processing events are deliberately local evidence. They must not be interpreted as proof of remote source availability.
+- No extra probes or network requests are needed to fill these gaps. Instrument the existing operation boundaries and preserve their current exception, cancellation, paging, and UI behavior.
+
+#### Audit conclusion
+
+The reader pipeline has the strongest coverage: live page-list, image URL, image download, cache stages, and image-processing failures are already observed. `manga_search` and `manga_details` are now instrumented at their existing call boundaries. Remaining coverage gaps include extension loading and repository retrieval; these should be addressed at their existing manager/repository boundaries, not by expanding the reader pipeline or replacing Mihon state management.
+
 ## 12. Acceptance criteria
 
 The implementation is not complete until tests demonstrate all of the following:
@@ -361,7 +405,7 @@ The implementation is not complete until tests demonstrate all of the following:
 - Add confidence, evidence references, and freshness.
 - Add comparative network assessment.
 
-**Evaluator v1 target behavior (specification; not yet implemented in the inspected branch):**
+**Implemented in Evaluator v1:**
 - Reads the existing local observation repository (up to 1,000 recent events); no additional storage or network requests.
 - Groups assessments by source, operation, and the exact observed network-context snapshot.
 - Exposes status, confidence, assessment/last-observed timestamps, up to 20 evidence event IDs, reason codes, and staleness.
@@ -370,7 +414,7 @@ The implementation is not complete until tests demonstrate all of the following:
 - Requires at least three repeated, same-class parse/extension/repository failures without a success before returning `SOURCE_FAILURE`. Repeated timeouts, DNS failures, connection failures, and rate limits do not independently produce that status.
 - Confidence is deliberately conservative: ambiguous network failures cannot reach `HIGH`; repeated healthy results, corroborated network-context differences, or stronger deterministic failure evidence are required.
 
-**Required v1 boundaries:**
+**Current v1 boundaries:**
 - Assessments require a non-null source ID; events without one remain stored but are not grouped by this evaluator.
 - Cache/local observations are kept out of remote-operation assessments. Cache and image-processing operations remain separate operation groups.
 - The evaluator does not trigger retries, source changes, VPN/DNS changes, or migration.
