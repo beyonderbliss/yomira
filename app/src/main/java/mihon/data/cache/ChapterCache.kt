@@ -19,9 +19,16 @@ import mihon.core.metro.AppCoroutineScope
 import okhttp3.Response
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.source.health.CacheContext
+import tachiyomi.domain.source.health.ObservationOrigin
+import tachiyomi.domain.source.health.SourceFailureClass
+import tachiyomi.domain.source.health.SourceObservation
+import tachiyomi.domain.source.health.SourceOperation
+import tachiyomi.domain.source.health.SourceOperationOutcome
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.UUID
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 
@@ -35,6 +42,7 @@ import kotlin.time.Duration.Companion.hours
 class ChapterCache(
     private val context: Context,
     private val json: Json,
+    private val sourceObservation: SourceObservation,
     @AppCoroutineScope scope: CoroutineScope,
 ) {
 
@@ -57,11 +65,24 @@ class ChapterCache(
     suspend fun readableSize(): String = Formatter.formatFileSize(context, pageLists.totalSize() + images.totalSize())
 
     suspend fun getPageList(chapter: Chapter): List<Page>? {
-        val input = pageLists.open(chapter.key) ?: return null
-        return try {
-            json.decodeFromString(withContext(Dispatchers.IO) { input.bufferedReader().use { it.readText() } })
+        val startedAt = System.currentTimeMillis()
+        val input = try {
+            pageLists.open(chapter.key)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt)
+            throw e
+        }
+        if (input == null) {
+            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.SKIPPED, startedAt = startedAt, cacheHit = false)
+            return null
+        }
+        return try {
+            json.decodeFromString(withContext(Dispatchers.IO) { input.bufferedReader().use { it.readText() } })
+                .also { observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.SUCCESS, startedAt = startedAt, cacheHit = true) }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            observeCache(SourceOperation.PAGE_LIST_CACHE_READ, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt, cacheHit = true)
             logcat(LogPriority.WARN, e) { "Failed to read page list from cache" }
             pageLists.remove(chapter.key)
             null
@@ -69,11 +90,14 @@ class ChapterCache(
     }
 
     suspend fun putPageList(chapter: Chapter, pages: List<Page>) {
+        val startedAt = System.currentTimeMillis()
         try {
             val value = json.encodeToString(pages).toByteArray()
             pageLists.put(chapter.key) { it.write(value) }
+            observeCache(SourceOperation.PAGE_LIST_CACHE_WRITE, SourceOperationOutcome.SUCCESS, startedAt = startedAt, cacheHit = false)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            observeCache(SourceOperation.PAGE_LIST_CACHE_WRITE, SourceOperationOutcome.FAILURE, SourceFailureClass.CACHE_FAILURE, startedAt, cacheHit = false)
             logcat(LogPriority.WARN, e) { "Failed to put page list to cache" }
         }
     }
