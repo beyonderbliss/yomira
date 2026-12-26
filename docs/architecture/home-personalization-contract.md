@@ -1,0 +1,223 @@
+# Home Personalization Foundation
+
+**Status:** Audit completed; design contract v0.1 (proposed, not implemented)
+**Baseline:** `main` at `4358879ab8176b4ed45c610aabf7aebd0dcd1804`
+**Working branch:** `feature/home-personalization-foundation`
+**Decision authority:** Nyx
+**Scope:** Existing local data, incognito boundary, signal semantics, and the minimum contract needed before implementing personalized Home recommendations.
+
+> This document distinguishes verified repository behavior from proposed Yomira behavior. It does not claim that a recommendation profile, global manga identity, feedback controls, or ranking engine already exists.
+
+## 1. Executive decision
+
+Yomira has enough local reading and library data to begin a conservative personalization foundation, but it does not yet have a trustworthy cross-source work identity or a dedicated explicit-feedback model.
+
+The first personalization implementation must therefore be **local, read-only, explainable, and conservative**:
+
+- Reuse Mihon's existing local state through narrow read-only queries.
+- Keep explicit user curation separate from behavioral observations.
+- Never interpret reading activity alone as a like/dislike.
+- Exclude incognito reading at the point where reading state is recorded; do not attempt to infer or reconstruct it later.
+- Do not merge source-specific manga entries into one work without a separately verified identity mapping.
+- Keep the existing Home sections and reader functional when personalization has no data or fails.
+
+No recommendation engine, metadata provider, profile table, ranking weights, or Home UI is implemented by this design document.
+
+## 2. Repository audit — verified findings
+
+### 2.1 Local manga and library state
+
+Source: `data/src/main/sqldelight/tachiyomi/data/manga.sq`
+
+The existing `manga` table contains:
+
+- Source-specific identity: `id`, `source_id`, and `remote_url`.
+- Source-provided descriptive fields: title, alternative titles, author, artist, description, genres, status, cover, language, content rating, rating, and other source metadata.
+- User-maintained fields: `user_favorite_at`, `user_notes`, reader flags, and chapter flags.
+- A uniqueness constraint on `(source_id, remote_url)`.
+
+**Interpretation:** a local manga row identifies an entry from one source. It is not a globally canonical manga/work identity. Similar titles from different extensions must remain separate until a trusted mapping exists.
+
+The existing `getFavorites` query returns rows where `user_favorite_at IS NOT NULL`. The `libraryView` also aggregates chapter totals, read count, latest upload, latest fetch, bookmark count, last-read timestamp, and category IDs for library manga.
+
+### 2.2 Categories
+
+Sources:
+- `data/src/main/sqldelight/tachiyomi/data/category.sq`
+- `data/src/main/sqldelight/tachiyomi/data/manga_category.sq`
+- `domain/src/main/java/tachiyomi/domain/category/model/Category.kt`
+
+Categories are user-created labels with name, order, and flags; manga-to-category membership is stored locally.
+
+**Interpretation:** category membership is organizational intent, not inherently a genre preference or positive/negative rating. Do not infer that a category named "Later", "Dropped", "Archive", or any arbitrary user label expresses dislike. Any semantic use of category names requires explicit user configuration or a carefully designed opt-in mapping.
+
+### 2.3 Reading progress, bookmarks, and history
+
+Sources:
+- `data/src/main/sqldelight/tachiyomi/data/chapter.sq`
+- `data/src/main/sqldelight/tachiyomi/data/history.sq`
+- `data/src/main/sqldelight/tachiyomi/view/historyView.sq`
+- `data/src/main/sqldelight/tachiyomi/view/libraryView.sq`
+- `domain/src/main/java/tachiyomi/domain/history/model/HistoryWithRelations.kt`
+
+Available local signals include:
+
+- Chapter read state: `user_read`.
+- Last page reached: `user_last_page_read`.
+- Chapter bookmark: `user_bookmark`.
+- Reading history timestamp: `history.read_at`.
+- Accumulated session reading duration: `history.read_duration`.
+- Library aggregate read count and latest reading timestamp.
+
+The current `recentlyRead` query selects the latest history row per manga and orders by read time. History rows are created/updated by the existing reader history path.
+
+**Interpretation:**
+- Progress and completion establish engagement, not enjoyment.
+- A bookmark indicates a wish to preserve or revisit a chapter; it does not establish a manga-level like.
+- Reading duration is contextual and should not be treated as a direct quality or preference score.
+- A title being opened, read, completed, paused, or abandoned is not by itself a reliable positive or negative preference.
+
+### 2.4 Incognito behavior
+
+Sources:
+- `app/src/main/java/eu/kanade/domain/source/interactor/GetIncognitoState.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt`
+- `domain/src/main/java/tachiyomi/domain/history/interactor/UpsertHistory.kt`
+- `data/src/main/java/tachiyomi/data/history/HistoryRepositoryImpl.kt`
+
+The reader resolves incognito state for the manga's source when loading the chapter. The state combines global incognito mode with source/extension-specific incognito configuration.
+
+The current ReaderViewModel:
+- Returns before saving chapter page progress when incognito is active.
+- Returns before writing reading history when incognito is active.
+- Returns before automatically updating external tracker chapter progress when incognito is active.
+
+The history repository itself is a generic persistence layer and does not independently know about incognito. The reader guards its calls before they reach that repository.
+
+**Verified boundary:** the normal reader path suppresses the above writes while its resolved incognito state is active. This audit does not claim that every possible manual/library action or every future data-ingestion path is automatically covered. Any new personalization event source must carry an explicit privacy decision and must not bypass the reader's incognito boundary.
+
+**Design invariant:** never add a second event collector that records page views, sessions, or chapter activity independently of the existing reader privacy guard. Do not reconstruct incognito activity from network/source logs.
+
+### 2.5 Current Home behavior
+
+Source: `app/src/main/java/eu/kanade/tachiyomi/ui/home/HomeTab.kt`
+
+The current Home foundation reads:
+- Continue Reading through existing next-chapter/manga interactors.
+- Recently Read through `GetHistory.subscribeRecentlyRead()`.
+- New in your library through the existing local Updates repository/interactor path.
+
+These are display/read paths. They do not constitute a user preference profile or recommendation engine. Existing sections must remain independently usable and must not wait for a personalization result.
+
+### 2.6 Metadata and identity readiness
+
+The manga row stores source-provided descriptive metadata, including genres, authors, artists, alternative titles, and descriptions. The repository currently has no dedicated Yomira-owned canonical work identity or cross-source source-mapping table in the inspected schema.
+
+The Home plan proposes a future identity layer containing a Yomira internal ID, canonical/alternative titles, external metadata IDs, source-specific mappings, and match confidence/evidence. That remains a plan, not an implemented contract.
+
+The `manga_track` table stores tracker-specific IDs and tracking state. Its existence alone does not prove that every tracker mapping is a verified canonical identity or that two source rows represent the same work.
+
+**Consequence:** do not deduplicate, aggregate taste, or rank cross-source entries as one work until identity resolution is designed and verified. For an initial local-only prototype, any profile evidence must remain attached to its source-specific manga row.
+
+## 3. Signal classification for the first profile
+
+| Existing signal | Meaning supported by code | Personalization treatment |
+|---|---|---|
+| Favorite / library membership | User deliberately keeps the source entry in the library | Explicit curation; a positive-interest hint, not an unconditional like |
+| Category membership | User organizes a manga under a custom category | Neutral by default; no inferred sentiment from category name |
+| User notes | User-maintained free text | Do not parse automatically in v0.1 |
+| Chapter bookmark | User marks a chapter for later reference/revisit | Weak revisit intent; not a manga-level like |
+| Last page / read progress | Reader progress on a chapter | Engagement only; never positive or negative sentiment by itself |
+| Chapter read state | Chapter marked read | Completion/activity only; not proof of enjoyment |
+| Reading history timestamp | Reader recorded a read event | Recency/engagement only |
+| Reading duration | Accumulated reading session duration | Context only; no direct preference weight in v0.1 |
+| Source-provided genre/author/artist/description | Metadata supplied by a source | Content descriptors, with source provenance and quality caveats |
+| Explicit feedback controls | No dedicated Yomira local feedback model was found in the inspected schema | Future high-confidence signal; not available yet |
+
+A future profile may use a three-way evidence vocabulary:
+- **Explicit preference:** a direct user action whose meaning is unambiguous (for example, a future "More like this" or "Not interested" control).
+- **Curated interest:** deliberate organization such as adding a title to the library; meaningful but not identical to a rating.
+- **Behavioral observation:** reading progress, completion, recency, and bookmarks; weak, contextual, and non-sentiment-bearing unless later validated.
+
+Do not collapse these classes into one opaque numeric score.
+
+## 4. Proposed v0.1 personalization contract
+
+### 4.1 Ownership and storage
+
+- Mihon remains the owner of library, category, chapter, bookmark, and reading-history state.
+- Personalization reads those records; it does not rewrite them.
+- If derived profile state is later persisted, it belongs in a Yomira-owned data layer with a rebuild/clear path. Do not add a schema or persistent profile table until the signal semantics and data lifecycle are reviewed.
+- Raw manga content, page images, credentials, cookies, and unrestricted source URLs are not profile inputs.
+
+### 4.2 Identity boundary
+
+- The profile input key is initially the existing local manga row ID, understood as a source-specific entry.
+- No title-string-only merge is allowed.
+- A future cross-source work ID requires an explicit mapping record with provenance, confidence, and a user-confirmation path for ambiguous matches.
+- External tracker IDs may be candidate evidence, not automatic proof of identity.
+
+### 4.3 Ranking boundary
+
+For the first implementation:
+- Prefer deterministic, local rules over AI.
+- Do not assign a positive or negative sentiment weight to progress, completion, pause, abandonment, reading duration, or bookmark state.
+- Favorites may be used as curated-interest context, but must remain distinguishable from explicit ratings/likes.
+- Categories remain neutral until the user explicitly maps a category to a preference meaning.
+- Explicit feedback, once implemented, must override weaker inferred signals.
+- Every recommendation must be able to expose its strongest reason(s); do not return an unexplained score alone.
+- Popularity/trending, if added later, must remain a separate discovery signal from personal relevance.
+
+No numeric weights or final ranking formula are approved by this document.
+
+### 4.4 Privacy and lifecycle
+
+- Incognito activity is excluded at ingestion; no later aggregation or repair job may reintroduce it.
+- Profile derivation must be local by default and must not require an account, cloud service, paid API, or AI model.
+- Provide a future way to rebuild and clear derived profile data without deleting the user's Mihon library/history.
+- If profile computation fails or has no evidence, Home falls back to its existing local sections.
+- A user must be able to correct or dismiss a recommendation; the future feedback model must preserve the difference between "not interested", "already read", and "hide".
+
+### 4.5 Performance and independence
+
+- No network request is introduced by profile computation.
+- No recommendation computation may block Reader startup, page loading, chapter progress saving, or the current Continue Reading path.
+- Begin with bounded local queries and small candidate sets; measure before adding persistent snapshots or background jobs.
+- Home's Continue Reading, Recently Read, and New in your library remain available when personalization is disabled, empty, stale, or unavailable.
+
+## 5. Explicitly out of scope
+
+This audit/design slice does not implement:
+- A recommendation engine or ranking weights.
+- A new Yomira profile database/table.
+- Global Manga Identity or automatic cross-source matching.
+- External metadata provider integration or remote catalog search.
+- AI-generated taste inference.
+- Trending, Hidden Gems, or Explore the Manga Universe data.
+- Home-owned prefetch, network scheduling, VPN behavior, or Source Health runtime coupling.
+- Changes to Mihon's reader, history, library, bookmark, or update write paths.
+
+## 6. Remaining verification before implementation
+
+1. Review the exact reader incognito transitions and any edge case where the user can change incognito state while a chapter is already open.
+2. Inspect tracker score semantics and whether any score is explicitly user-entered versus provider-synchronized before considering it a preference signal.
+3. Review existing repository tests for incognito progress/history suppression and add focused coverage if the current behavior lacks it.
+4. Define the future explicit-feedback interaction semantics before creating its storage model.
+5. Revisit the Home plan's proposed Manga Identity layer and define its source mapping/provenance contract before cross-source recommendations.
+
+## 7. Source references
+
+- `data/src/main/sqldelight/tachiyomi/data/manga.sq`
+- `data/src/main/sqldelight/tachiyomi/data/chapter.sq`
+- `data/src/main/sqldelight/tachiyomi/data/history.sq`
+- `data/src/main/sqldelight/tachiyomi/data/category.sq`
+- `data/src/main/sqldelight/tachiyomi/data/manga_category.sq`
+- `data/src/main/sqldelight/tachiyomi/data/manga_track.sq`
+- `data/src/main/sqldelight/tachiyomi/view/libraryView.sq`
+- `data/src/main/sqldelight/tachiyomi/view/historyView.sq`
+- `data/src/main/sqldelight/tachiyomi/view/updatesView.sq`
+- `app/src/main/java/eu/kanade/domain/source/interactor/GetIncognitoState.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/home/HomeTab.kt`
+- `docs/product/yomira-home-experience-plan.md`
+- `docs/product/yomira-product-context-and-roadmap.md`
