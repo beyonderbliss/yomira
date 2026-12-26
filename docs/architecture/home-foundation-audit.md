@@ -1,10 +1,10 @@
 # Home Foundation — Repository Audit
 
-**Status:** Initial Home foundation merged into `main`; Android device smoke test pending  
+**Status:** Initial Home foundation merged into `main`; core Android device smoke test passed (user-reported, 2026-12-26)  
 **Implementation branch:** `feature/home-experience-foundation`  
 **Baseline commit:** `741e26ab327ca1b3e5462d1292a48ba2e00446b5` (`main` at audit start)  
 **Audit scope:** Existing Home shell, top-level navigation, library/history/update data paths, and boundaries for the first Home implementation.  
-**Evidence:** Baseline source inspection, post-merge GitHub state, and Run #18 CI results; no Android device/runtime test is claimed.
+**Evidence:** Baseline source inspection, post-merge GitHub state, Run #18 CI results, and the product owner's direct Android smoke-test report recorded in §11.
 
 ## 1. Executive finding
 
@@ -86,7 +86,7 @@ The initial Home slice should prove the screen architecture and data boundaries 
 
 ## 7. Not yet verified
 
-- Runtime behavior, recomposition cost, and navigation behavior on Android devices.
+- Recomposition cost and performance under sustained Home/background activity.
 - Build and test status for this branch.
 - Whether the Home plan's proposed section ordering is the final UX.
 - Exact reusable APIs and efficient query shapes for a Home-specific read model.
@@ -172,3 +172,41 @@ The initial Home foundation has been integrated into the public repository's `ma
 - The merge does not establish Android device/runtime correctness. Home/Continue Reading, History entry from More, and Back navigation still require a device smoke test using a privately signed build.
 
 The feature branch remains present after squash merge. Other active branches are not automatically rebased or reset by this merge; inspect their current heads and coordinate before reconciling any diverged work.
+
+
+## 11. Android device smoke test — 2026-12-26
+
+**Status:** `verified` for the behaviors explicitly exercised; user-reported device validation.
+
+Nyx installed the Yomira build and confirmed the following behavior on an Android device:
+
+- Home opens and displays normally.
+- History is available from More and opens successfully.
+- The Continue Reading section is visible when there is reading progress.
+- Selecting the Continue Reading item opens the reader at the last page previously accessed.
+
+The last point confirms that the Home action preserves the existing reader/progress path in the tested scenario; it is not a new progress-restoration implementation owned by Home.
+
+**Evidence boundary:**
+- This is a direct manual test report from the product owner, not an inference from CI.
+- The exact installed APK/source commit was not recorded in the report. Do not attribute this result to a specific commit or build artifact.
+- The test covers the listed happy paths only. It does not establish offline behavior, slow-network behavior, performance budgets, every navigation/back-stack edge case, or all device configurations.
+- GitHub Actions Run #18 remains separate source-validation evidence for the original Home PR source head; it is not the Android device test.
+
+## 12. Continue Reading visual enhancement — feature branch
+
+The first visual enhancement is implemented on `feature/home-continue-reading-polish`:
+
+- The Continue Reading card now places the manga cover beside the title, chapter, and existing Continue action.
+- It reuses `eu.kanade.presentation.manga.components.MangaCover.Book`, Coil, and `Manga.asMangaCover()`.
+- The existing `GetNextChapters` / `GetManga` read path and `ReaderActivity` action are unchanged.
+- No metadata provider, recommendation engine, Source Health dependency, VPN behavior, Home-owned prefetch, or new network request was added by this UI change.
+- Existing loading, error, and empty states remain unchanged.
+
+**Validation:** the branch diff and reused cover API were source-inspected after editing. A local Gradle run was not available in this session; public PR validation is pending. The 2026-12-26 device smoke test in §11 validates the pre-existing Continue Reading behavior, not this newly changed cover presentation. The visual change still needs CI and device confirmation.
+
+## 13. Next Home development direction
+
+After the cover enhancement passes validation, continue with a small local-first section using data already owned by Mihon, such as a compact Recently Read context. Reuse existing history/read-state flows rather than creating a second reading-history store or expanding the History screen into a timeline.
+
+Do not add recommendation ranking, external metadata, Source Health integration, Trending/Hidden Gems, VPN automation, or Home-owned prefetch in this next slice. Those remain later phases governed by the Home plan and their respective contracts.
