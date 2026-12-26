@@ -340,3 +340,14 @@ The Home Personalization Foundation contract now records two proposed v0.1 bound
 These are proposed contracts, not implemented behavior or an approved schema. No numeric ranking weights, automatic merge threshold, provider choice, profile table, feedback table, or recommendation UI has been introduced.
 
 The current safe sequence is to keep any first profile source-local, decide/approve the feedback semantics, then design the minimal local feedback lifecycle. Cross-source recommendation work remains deferred until identity mapping and correction behavior can be tested independently.
+
+
+## 22. Local Preference Profile v0.1 design — 2026-12-26
+
+The Home Personalization contract now proposes a local, derived evidence snapshot rather than a personality model or opaque taste score. The profile keeps explicit feedback, curated library interest, source-provided content descriptors, and behavioral observations separate.
+
+For v0.1, only explicit feedback and curated library/favorite context may contribute. Source-provided genre/author/artist metadata remains attached to the exact source entry and is a descriptive hint, not proof of preference. Categories, free-text notes, tracker data, and all reading-behavior signals (bookmark, progress, read state, history, duration) are excluded from profile derivation until their semantics and Incognito write boundary are safe and tested. Existing Mihon/Home reading behavior is unchanged.
+
+The profile is proposed as a computed domain projection, not a duplicated persistent aggregate. Mihon remains source of truth for library and reader data; Yomira will own explicit Home feedback. Feedback lifecycle, backup/export, source-entry deletion, Incognito action-boundary checks, and focused domain tests are implementation gates. No schema, migration, repository, ranking weights, UI, or application code has been added.
+
+This is a proposed design, not an implemented capability. It intentionally allows a useful source-local foundation while deferring cross-source aggregation, behavioral learning, and numeric ranking.
