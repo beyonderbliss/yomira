@@ -524,3 +524,69 @@ Before persistent feedback ships, cover at least:
 - Storage failure is surfaced and never shown as a successful save.
 
 No concrete SQL table, primary key, foreign-key behavior, migration, or backup format is selected by this conceptual state model.
+
+
+## 13. Source-entry cleanup and Mihon backup audit — 2026-12-26
+
+### 13.1 Library removal is not database deletion
+
+The inspected library and manga-detail paths remove an entry from the Library by updating its favorite timestamp to null (UpdateManga.awaitUpdateFavorite(..., false) / MangaUpdate.favoriteAt = null). The manga row remains in the local manga table as a non-library source entry. Removing downloaded files is a separate, optional action.
+
+Therefore, simply unfavoriting a manga must **not** delete Yomira feedback. It is a Library membership change, not a request to forget the user's Home feedback.
+
+### 13.2 Clear Database is destructive source-entry cleanup
+
+The Advanced → Clear Database flow lists sources with non-library manga and calls MangaRepository.deleteNonLibraryManga(sourceIds, keepReadManga). The SQL deletes rows where:
+
+- user_favorite_at IS NULL;
+- source_id is one of the selected sources; and
+- either the user disabled keeping read manga, or no chapter is marked read and no chapter has user_last_page_read != 0.
+
+The default confirmation state keeps read manga. The read-preservation predicate is based on chapter read/last-page state, not a direct history-table query.
+
+Deleting a manga row cascades to its chapters. Chapter deletion in turn cascades to history; manga deletion also cascades directly to history, manga-category links, tracker rows, and excluded-scanlator rows. After the cleanup, the flow calls HistoryRepository.deleteResetHistory(), which removes history rows whose read_at was reset to null. The cleanup does not delete the category definitions themselves.
+
+This means a feedback row keyed only by the local manga.id and protected by ON DELETE CASCADE would be silently lost during Clear Database. A feedback row with no foreign key can survive, but must have a stable, source-scoped identity and explicit orphan/reconnection rules.
+
+### 13.3 What a Mihon backup actually includes
+
+The inspected backup creator builds its manga input from:
+
+- All current favorites/library entries; plus
+- Non-library entries selected by getReadMangaNotInLibrary(), but only when the readEntries option is enabled.
+
+That query includes a non-library manga when at least one chapter has user_read = 1 or user_last_page_read != 0. Merely existing in a source database is not enough. Non-library, unread, zero-progress source entries are omitted.
+
+The libraryEntries option gates the entire manga-entry stream; the non-library/read-entry option is subordinate to it. Backup options separately control chapter state, tracker state, history, categories, app settings, extension stores, and source settings. History is serialized by chapter URL and requires chapter rows to be loaded; if a chapter no longer exists, its history item is omitted.
+
+Backup manga records contain the source ID and source URL, not the local database manga primary key. They serialize selected manga metadata and, depending on options, chapters, category order references, tracker state, history, and related Mihon data. The current backup model has no Yomira Home feedback field/table.
+
+Automatic backups retain at most four files matching the app's backup filename pattern in the configured backup directory; older matching files are deleted before a new automatic backup is created. This is backup rotation, not a durable guarantee for custom Yomira data.
+
+### 13.4 Restore behavior and identity implications
+
+Restore processes only the manga entries present in the backup when the Library restore option is enabled. For each entry, it looks up an existing local manga by the pair (source_id, remote_url):
+
+- If found, the existing row is merged/updated.
+- If not found, a new local manga row is inserted and receives a new local database ID.
+- Chapters are matched by chapter URL within that manga. Read/bookmark/page progress is merged conservatively; history is matched through chapter URLs.
+- The restore path adds or merges supplied entries. It does not act as a mirror operation that deletes unrelated local manga absent from the backup.
+
+Consequently, local manga.id is not a portable backup identity. The pair (source_id, remote_url) is the current Mihon source-entry lookup identity used by restore, but it is still source-specific and may become orphaned if the source URL changes or source identity changes. It is not a canonical cross-source work identity.
+
+### 13.5 Proposed feedback persistence implications
+
+For the first Yomira feedback store:
+
+1. Do not use a cascading foreign key to manga.id as the sole retention mechanism.
+2. Keep Library removal separate from feedback deletion.
+3. Treat Clear Database as an operation that can orphan feedback, not as an implicit user request to erase it.
+4. Preserve feedback in local storage across source-entry cleanup, app updates, and ordinary database migrations. Reconnect it to a restored manga only when the exact source-entry identity is confirmed.
+5. Do not fuzzy-match feedback to a new entry by title, author, cover, or chapter resemblance.
+6. Define a user-visible way to inspect and remove orphaned feedback, and an explicit "clear all Home feedback" action.
+7. Keep feedback out of Mihon's existing backup format for the first implementation. A dedicated Yomira export/import can be designed separately; automatic backup rotation means it must not be the only recovery mechanism.
+8. If dedicated export/import is later added, define versioning, identity validation, conflict/merge behavior, privacy warning, and how orphaned source entries are represented.
+
+The current evidence supports a **non-cascading, source-entry-scoped feedback record** as the safer direction, but does not yet approve its concrete primary key or SQL schema. A future stable Yomira source-entry token may be warranted if source URLs can change; this must be resolved before migration.
+
+No application code, database schema, migration, backup format, or cleanup behavior was changed by this audit.
