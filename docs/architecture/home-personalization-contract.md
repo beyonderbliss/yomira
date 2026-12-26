@@ -590,3 +590,247 @@ For the first Yomira feedback store:
 The current evidence supports a **non-cascading, source-entry-scoped feedback record** as the safer direction, but does not yet approve its concrete primary key or SQL schema. A future stable Yomira source-entry token may be warranted if source URLs can change; this must be resolved before migration.
 
 No application code, database schema, migration, backup format, or cleanup behavior was changed by this audit.
+
+
+## 14. Formal feedback subject identity — proposed v0.2
+
+This section defines the identity contract before any SQLDelight table, key, index, or migration is selected. It is a domain-level design decision, not a schema specification.
+
+### 14.1 Two identities, two responsibilities
+
+Yomira must distinguish:
+
+1. **Feedback record identity** — a Yomira-owned, opaque, immutable identifier for one feedback record. It remains stable when the record becomes orphaned or is explicitly rebound to another source entry. It is not derived from manga metadata, source IDs, URLs, or local database row IDs.
+2. **Source-entry identity** — the exact source-scoped key used to decide which installed/local Mihon manga entry the feedback refers to.
+
+The source-entry identity for v0.1 is the ordered pair:
+
+`(source_id, remote_url)`
+
+This is the same pair used by the current Mihon repository lookup and backup restore path. It is source-specific, not a canonical work identity.
+
+A local `manga.id` is only a transient row locator. It must never be the durable feedback subject identity, the feedback record primary identity, or a portable import/export identity.
+
+### 14.2 Exact-key semantics
+
+For automatic attachment and reconciliation:
+
+- Compare both `source_id` and `remote_url`.
+- Compare the stored `remote_url` exactly as supplied by the source entry. Do not lowercase, trim, decode, normalize path segments, remove query parameters, rewrite hostnames, or otherwise canonicalize it.
+- Do not match by URL alone or source ID alone.
+- Do not use title, alternate title, author, artist, cover URL/image, genres, chapter URLs, tracker IDs, or textual similarity as identity evidence.
+- Do not infer equivalence across extensions or sources.
+- Do not treat a source display name or language as a substitute for `source_id`.
+
+The exact pair is a **Mihon source-entry lookup identity**, not a guarantee that the extension's underlying content will never change. Extension/source maintainers may preserve or change source IDs as part of their own migration policy. Yomira must therefore retain the exact original pair and require explicit user confirmation for any changed pair.
+
+### 14.3 Source ID continuity limitation
+
+The inspected Yomira domain `Source` model exposes numeric ID, name, language, and related presentation fields; the source repository maps the extension source ID directly into that model. It does not expose an independent immutable extension-package identity in the domain source model.
+
+The extension ecosystem's source declaration documentation states that a source ID may be generated from name, language, and version seed unless an explicit ID is configured. A rename or language change can therefore change source identity unless the extension author deliberately preserves the ID. This is external extension behavior, not a guarantee Yomira can enforce.
+
+Consequences:
+
+- `source_id` is required for exact source-entry matching but must not be described as globally permanent.
+- Yomira must not silently transfer feedback when only the source ID changes, even if the URL is identical.
+- A future richer source-identity adapter may improve continuity, but it must be separately audited and must not weaken exact-match safety.
+- No package-name or source-name heuristic is approved as an automatic migration rule.
+
+### 14.4 Feedback record invariants
+
+One logical feedback record represents one source-entry subject and owns the three independent state dimensions already defined in §12:
+
+- Preference stance: Neutral / More like this / Not interested.
+- Already read: boolean.
+- Hidden: boolean.
+
+The feedback record identity is stable for the record's lifetime. Its source-entry binding is immutable during ordinary state changes and changes only through an explicit, confirmed rebind operation.
+
+Required invariants:
+
+1. At most one active feedback record may be bound to an exact source-entry pair.
+2. A record can exist when no matching manga row exists.
+3. Removing a manga from the Library does not detach or delete the record.
+4. Deleting the manga row does not delete the record.
+5. A local manga row may be associated at read time by exact pair lookup; a persisted foreign key to `manga.id` is not required by this contract.
+6. State changes do not change the feedback record identity or source-entry identity.
+7. A record with all three dimensions reset to neutral/false may be deleted as an explicit user action; merely rebuilding a profile must not delete it.
+8. Rebinding preserves the feedback record identity and all three state dimensions, while replacing its source-entry binding only after confirmation.
+9. Rebinding must not overwrite or merge another record silently.
+10. No feedback record may be created or changed while Incognito is active at the action/persistence boundary.
+
+A Yomira-generated UUID is recommended as the opaque feedback record identifier. It is a local record identifier only; it does not prove content equivalence and is not a substitute for the source-entry pair.
+
+### 14.5 Binding and attachment states
+
+Attachment is derived from exact lookup, not from a permanent foreign key:
+
+- **Attached:** exactly one current manga row has the stored `(source_id, remote_url)` pair.
+- **Orphaned — entry missing:** no current manga row has the exact pair.
+- **Conflict:** more than one row resolves to the pair, or more than one feedback record claims the same active pair. This should be impossible under the current manga uniqueness constraint and the proposed write invariant, but must be detected defensively.
+- **Source unavailable:** the manga row still exists and the feedback remains attached, but the extension/source implementation is missing or represented by a stub. This is not an orphan.
+- **Needs user rebind:** the user has identified a replacement source entry whose pair differs from the stored pair. It is a pending user decision, not an automatic match.
+
+The system must not guess why an entry is missing. A missing row may result from Clear Database, restore options, source cleanup, URL changes, or other lifecycle events. Unless an operation provides reliable causal evidence, the UI should say only that the original source entry is not currently present.
+
+### 14.6 Rebind contract
+
+A rebind is an explicit user-authorized change from one exact source-entry pair to another.
+
+Before committing a rebind, Yomira must:
+
+1. Show the old stored source identity and the selected current target entry.
+2. Explain that the target is not proven to be the same work; the user is asserting the association.
+3. Check that the target manga row still exists and its pair has not changed since selection.
+4. Check that no other feedback record is already bound to the target pair.
+5. Require a second explicit confirmation.
+6. Preserve the original feedback record ID and all feedback dimensions.
+7. Record the new exact pair and the rebind timestamp for audit/debug purposes.
+8. Make the operation atomic: either the binding changes completely or nothing changes.
+
+If the target is already bound to another feedback record, do not merge, overwrite, or auto-delete either record. Present a conflict requiring a separate, explicitly designed resolution flow. The first implementation may simply disallow rebind into an occupied target.
+
+The old source-entry pair may be retained as non-authoritative rebind history for diagnostics, but it must not remain an automatic alias. Otherwise a future entry reusing the old pair could incorrectly attach to a record that has already been moved.
+
+### 14.7 No automatic migration across changed identities
+
+Automatic reconciliation is allowed only for an exact pair match.
+
+The following are not sufficient to reconnect feedback:
+
+- Same URL with a different source ID.
+- Same source ID with a different URL.
+- Same extension display name or language.
+- Same title, author, artist, cover, genres, or chapter list.
+- A tracker or metadata-provider identity.
+- A source migration suggestion or duplicate-title result.
+
+If an extension changes its source ID or URL, the existing feedback remains orphaned until the user explicitly rebinds it. This is intentionally conservative: a visible orphan is safer than silently applying preference or exclusion to a different work.
+
+### 14.8 Identity versioning and future portability
+
+The conceptual identity namespace is versioned as `mihon-source-entry/v1`. This is a domain contract label, not a selected database column or serialized schema.
+
+A future dedicated Yomira export/import format must include:
+- Export format version.
+- Feedback record ID.
+- Identity namespace/version.
+- Exact source ID and URL.
+- The three feedback dimensions and their timestamps.
+- Optional explicit rebind history, if approved.
+- Import validation and conflict reporting.
+
+Import must not trust a local manga row ID from another installation. It must resolve the exact source-entry pair against the receiving installation. Unmatched records remain orphaned. Duplicate IDs or target-pair collisions must be reported, never silently merged.
+
+Ordinary Mihon backups remain unchanged and do not contain Home feedback. The local UUID and source-entry pair do not provide recovery after uninstall or app-data loss; dedicated export/import is a separate future capability.
+
+## 15. Formal orphan lifecycle and reconciliation — proposed v0.2
+
+### 15.1 Lifecycle
+
+A feedback record follows this conceptual lifecycle:
+
+1. **Created and attached:** feedback is created from a real persisted manga entry; Yomira captures its exact source-entry pair.
+2. **Attached:** the exact pair continues to resolve to a current manga row.
+3. **Orphaned:** the exact pair no longer resolves. The feedback record and all state dimensions remain intact.
+4. **Reattached automatically:** a later database restore or source-entry insertion recreates the exact pair. The record becomes attached without changing its feedback ID or state.
+5. **Rebound by user:** the user explicitly selects and confirms a different source-entry pair. The record becomes attached to the new pair.
+6. **Deleted by user:** the user explicitly deletes this record or uses a separately confirmed Clear All Home Feedback action.
+
+There is no time-based expiry, automatic orphan cleanup, or automatic deletion after extension uninstall, Library removal, Clear Database, profile rebuild, or backup restore.
+
+### 15.2 Reconciliation triggers
+
+The implementation may reconcile lazily when Home/profile/orphan-management data is read. It should also refresh after known lifecycle boundaries:
+
+- Completion of Clear Database.
+- Completion of Mihon backup restore.
+- Insertion of a source manga entry.
+- A source list/package change that may affect source availability.
+- Opening the Home Feedback management surface.
+
+A trigger is an opportunity to refresh attachment state, not permission to rewrite the stored identity. The implementation must avoid full database scans on every Home recomposition; use bounded/index-supported exact lookups or a batched reconciliation query.
+
+### 15.3 Deterministic reconciliation algorithm
+
+For each feedback record:
+
+1. Read its stored identity namespace and exact `(source_id, remote_url)` pair.
+2. Query the current manga table using both fields.
+3. If exactly one row is found, classify the record as Attached and expose that row as the current local locator.
+4. If no row is found, classify it as Orphaned — entry missing. Preserve the record unchanged.
+5. If more than one row is found, classify it as Conflict, exclude it from recommendation candidate matching, and surface it for diagnosis.
+6. Do not inspect descriptive metadata to break ties.
+7. Do not mutate the feedback identity as a side effect of reconciliation.
+
+Because the current manga table has a unique constraint on `(source_id, remote_url)`, step 5 is defensive protection against future migrations, imported corruption, or an unexpected schema change.
+
+### 15.4 Lifecycle behavior matrix
+
+| Event | Expected feedback behavior |
+|---|---|
+| Remove from Library | Remains attached; no state change |
+| Optional downloaded-file deletion | No state change |
+| Extension uninstall / source becomes stub | Remains attached if manga row exists; mark source unavailable separately |
+| Clear Database deletes manga row | Becomes orphaned; preserve all feedback |
+| Clear Database retains manga row | Remains attached |
+| Mihon restore recreates same source ID + URL | Automatically reattaches by exact pair, even if local manga ID differs |
+| Mihon restore omits the entry | Remains orphaned |
+| Source ID changes | Remains orphaned; no automatic match |
+| Remote URL changes | Remains orphaned; no automatic match |
+| Same title/cover appears in another source | Remains orphaned; no automatic match |
+| Profile rebuild | No feedback mutation |
+| App update / SQLDelight migration | Preserve feedback and identity |
+| App data cleared / uninstall | Feedback may be lost; Mihon backup does not restore it |
+| User-confirmed rebind | Preserve record ID and states; replace exact pair atomically |
+| User deletes one orphan | Delete only that feedback record |
+| User selects Clear All Home Feedback | Delete all feedback after explicit confirmation |
+
+### 15.5 Orphan management requirements
+
+The first UI that exposes orphan management must:
+
+- Clearly distinguish source unavailable from source entry missing.
+- Show the stored source ID and URL in a human-readable, privacy-conscious way; avoid exposing arbitrary full URLs in Home cards.
+- Allow the user to inspect the orphan's retained feedback dimensions.
+- Allow explicit deletion of one orphan.
+- Allow explicit rebind to a current manga entry through the confirmation contract in §14.6.
+- Provide a separate Clear All Home Feedback action.
+- Never imply that an orphan was automatically matched to a similar title.
+- Avoid requiring a user to understand local database IDs.
+
+No automatic orphan cleanup is allowed. Orphans may remain indefinitely until the user rebinds or deletes them.
+
+### 15.6 Recommendation/profile behavior
+
+- Orphaned feedback is retained but is not attached to any current candidate and must not affect ranking, exclusion, or presentation of a different source entry.
+- Attached feedback applies only to the exact source-entry pair.
+- Source-unavailable but attached entries retain their feedback; they simply cannot produce candidates until a usable source entry is available.
+- Conflict records are excluded from personalization until resolved.
+- Already read and Hidden retain their independent semantics; orphan status does not convert them into a negative preference.
+- Cross-source propagation remains out of scope until a separately confirmed Manga Identity mapping exists.
+
+### 15.7 Required reconciliation tests
+
+Before implementation is considered ready, test:
+
+- Exact pair attaches after initial creation.
+- Same pair reattaches after manga row deletion and reinsertion with a different local ID.
+- Source ID-only mismatch remains orphaned.
+- URL-only mismatch remains orphaned.
+- Case, query, fragment, slash, percent-encoding, and whitespace differences are not normalized into a match.
+- Similar title/author/cover in another source does not attach.
+- Missing extension with existing manga row is Source unavailable, not orphaned.
+- Duplicate feedback target pair is rejected.
+- Defensive duplicate manga pair is surfaced as Conflict.
+- Rebind preserves feedback ID and all state dimensions.
+- Rebind collision changes nothing.
+- Reconciliation is idempotent and never changes feedback timestamps or stance.
+- Clear Database does not delete feedback.
+- Restore with exact pair reattaches; restore without pair leaves orphan.
+- Incognito blocks create/update/rebind at the persistence boundary.
+- Orphan deletion removes only the selected record.
+- Clear All requires explicit confirmation and is separate from profile rebuild.
+
+No SQLDelight schema, migration, DAO, repository, UI, export/import format, or runtime behavior is selected by this contract.
