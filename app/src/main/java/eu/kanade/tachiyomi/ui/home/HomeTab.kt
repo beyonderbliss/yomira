@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.ui.home
 
-
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
