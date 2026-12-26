@@ -50,7 +50,7 @@ dependencies {
     implementation(libs.androidx.sqlite.bundled)
     implementation(libs.bundles.sqldelight)
 
-    testImplementation(libs.bundles.test)
+    testImplementation(libs.junit.jupiter)
     testImplementation(libs.sqldelight.sqliteDriver)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
