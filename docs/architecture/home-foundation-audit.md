@@ -1,10 +1,10 @@
 # Home Foundation — Repository Audit
 
-**Status:** Initial Home foundation merged into `main`; Android device smoke test pending  
+**Status:** Initial Home foundation merged into `main`; core Android device smoke test passed (user-reported, 2026-12-26)  
 **Implementation branch:** `feature/home-experience-foundation`  
 **Baseline commit:** `741e26ab327ca1b3e5462d1292a48ba2e00446b5` (`main` at audit start)  
 **Audit scope:** Existing Home shell, top-level navigation, library/history/update data paths, and boundaries for the first Home implementation.  
-**Evidence:** Baseline source inspection, post-merge GitHub state, and Run #18 CI results; no Android device/runtime test is claimed.
+**Evidence:** Baseline source inspection, post-merge GitHub state, Run #18 CI results, and the product owner's direct Android smoke-test report recorded in §11.
 
 ## 1. Executive finding
 
@@ -86,7 +86,7 @@ The initial Home slice should prove the screen architecture and data boundaries 
 
 ## 7. Not yet verified
 
-- Runtime behavior, recomposition cost, and navigation behavior on Android devices.
+- Recomposition cost and performance under sustained Home/background activity.
 - Build and test status for this branch.
 - Whether the Home plan's proposed section ordering is the final UX.
 - Exact reusable APIs and efficient query shapes for a Home-specific read model.
@@ -172,3 +172,35 @@ The initial Home foundation has been integrated into the public repository's `ma
 - The merge does not establish Android device/runtime correctness. Home/Continue Reading, History entry from More, and Back navigation still require a device smoke test using a privately signed build.
 
 The feature branch remains present after squash merge. Other active branches are not automatically rebased or reset by this merge; inspect their current heads and coordinate before reconciling any diverged work.
+
+
+## 11. Android device smoke test — 2026-12-26
+
+**Status:** `verified` for the behaviors explicitly exercised; user-reported device validation.
+
+Nyx installed the Yomira build and confirmed the following behavior on an Android device:
+
+- Home opens and displays normally.
+- History is available from More and opens successfully.
+- The Continue Reading section is visible when there is reading progress.
+- Selecting the Continue Reading item opens the reader at the last page previously accessed.
+
+The last point confirms that the Home action preserves the existing reader/progress path in the tested scenario; it is not a new progress-restoration implementation owned by Home.
+
+**Evidence boundary:**
+- This is a direct manual test report from the product owner, not an inference from CI.
+- The exact installed APK/source commit was not recorded in the report. Do not attribute this result to a specific commit or build artifact.
+- The test covers the listed happy paths only. It does not establish offline behavior, slow-network behavior, performance budgets, every navigation/back-stack edge case, or all device configurations.
+- GitHub Actions Run #18 remains separate source-validation evidence for the original Home PR source head; it is not the Android device test.
+
+## 12. Next Home development slice
+
+The next incremental UI step is to improve the existing Continue Reading card with the manga's cover and a clearer visual hierarchy, reusing Mihon's existing `MangaCover` / Coil pipeline and the existing `Manga.asMangaCover()` adapter.
+
+This slice must:
+- Keep the current `GetNextChapters` / `GetManga` read path and `ReaderActivity` action.
+- Add no new remote requests, metadata provider, recommendation engine, Source Health dependency, VPN behavior, or Home-owned prefetch.
+- Preserve independent loading, error, and empty states.
+- Avoid changing History behavior or scope.
+
+After this visual slice is validated, Home can grow through other local-first sections in small steps. Recommendation intelligence, external metadata, availability-aware discovery, and resource scheduling remain later phases governed by the Home plan and their respective contracts.
