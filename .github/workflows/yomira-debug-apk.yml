@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build-debug-apk:
-    name: Build Standard Debug APK
+    name: Build ARM64 Debug APK
     runs-on: ubuntu-26.04
     timeout-minutes: 60
 
@@ -34,13 +34,13 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
-      - name: Assemble Standard Debug APK
-        run: ./gradlew :app:assembleStandardDebug
+      - name: Assemble Debug APK
+        run: ./gradlew :app:assembleDebug
 
-      - name: Upload Debug APKs
+      - name: Upload ARM64 Debug APK only
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: yomira-standard-debug-apk
-          path: app/build/outputs/apk/**/*.apk
+          name: yomira-arm64-debug-apk
+          path: app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
           if-no-files-found: error
           retention-days: 7
