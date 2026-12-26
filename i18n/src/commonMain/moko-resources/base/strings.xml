@@ -932,6 +932,8 @@
 
     <!-- Source Screen -->
     <string name="source_empty_screen">No source found</string>
+    <string name="source_health">Source health</string>
+    <string name="source_health_no_observations">No observations recorded yet</string>
 
     <!-- Source Filter Screen -->
     <string name="source_filter_empty_screen">No installed source found</string>
