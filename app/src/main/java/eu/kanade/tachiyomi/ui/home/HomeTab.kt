@@ -58,6 +58,12 @@ import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.domain.updates.interactor.GetUpdates
+import tachiyomi.domain.updates.model.UpdatesWithRelations
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import kotlin.time.Clock
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
@@ -68,8 +74,15 @@ fun HomeTab() {
     val navigator = LocalNavigator.current
     val viewModel = metroViewModel<HomeViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val readingMangaIds = buildSet {
+        state.readingItem?.manga?.id?.let(::add)
+        state.recentlyRead.take(4).forEach { add(it.mangaId) }
+    }
     val recentlyRead = state.recentlyRead
         .filterNot { it.mangaId == state.readingItem?.manga?.id }
+        .take(4)
+    val readingUpdates = state.readingUpdates
+        .filterNot { it.mangaId in readingMangaIds }
         .take(4)
 
     Scaffold { contentPadding ->
@@ -174,6 +187,43 @@ fun HomeTab() {
                     }
                 }
             }
+
+            if (readingUpdates.isNotEmpty()) {
+                Text(
+                    text = stringResource(MR.strings.home_reading_updates),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(
+                        items = readingUpdates,
+                        key = { it.mangaId },
+                    ) { item ->
+                        Column(
+                            modifier = Modifier.width(112.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MangaCover.Book(
+                                data = item.coverData,
+                                contentDescription = item.mangaTitle,
+                                onClick = { navigator.push(MangaRoute(item.mangaId)) },
+                            )
+                            Text(
+                                text = item.mangaTitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 2,
+                            )
+                            Text(
+                                text = item.chapterName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -203,6 +253,7 @@ class HomeViewModel(
     private val getNextChapters: GetNextChapters,
     private val getManga: GetManga,
     private val getHistory: GetHistory,
+    private val getUpdates: GetUpdates,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(State())
@@ -216,6 +267,15 @@ class HomeViewModel(
                 .catch { logcat(LogPriority.ERROR, it) }
                 .collect { history ->
                     _state.update { it.copy(recentlyRead = history) }
+                }
+        }
+        viewModelScope.launch {
+            getUpdates.subscribeHomeUpdates(
+                after = Clock.System.now().minus(30, DateTimeUnit.DAY, TimeZone.currentSystemDefault()),
+            )
+                .catch { logcat(LogPriority.ERROR, it) }
+                .collect { updates ->
+                    _state.update { it.copy(readingUpdates = updates) }
                 }
         }
     }
@@ -251,5 +311,6 @@ class HomeViewModel(
         val readingItem: ReadingItem? = null,
         val hasError: Boolean = false,
         val recentlyRead: List<HistoryWithRelations> = emptyList(),
+        val readingUpdates: List<UpdatesWithRelations> = emptyList(),
     )
 }
