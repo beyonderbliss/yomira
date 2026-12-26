@@ -215,10 +215,30 @@ A compact local-first Recently Read section is implemented on `feature/home-rece
 - Home displays at most four entries in a horizontal row and excludes the manga already shown in Continue Reading to avoid duplicating the same title.
 - Selecting a cover opens the existing manga detail route. The section is hidden when there are no eligible entries.
 - Adds the section label to base resources and Indonesian translation.
-- Does not add recommendation ranking, external metadata, Source Health integration, Trending/Hidden Gems, VPN automation, or Home-owned prefetch.
 
-**Validation boundary:** source and query changes are recorded on the feature branch. CI and Android device validation are pending; do not treat this implementation as validated until the PR checks and device smoke test complete.
+## 14. Home feature-batch validation cadence
 
-## 14. Next Home development direction
+Nyx's product decision for the current Home development phase is to validate related features as a coherent batch rather than requiring an APK build and Android device test after every small slice.
 
-After Recently Read is validated on CI and Android, refine the Home visual hierarchy and spacing based on the device result before adding another data-backed section. Keep recommendation ranking, external metadata, Source Health integration, Trending/Hidden Gems, VPN automation, and Home-owned prefetch out of scope until their contracts and resource behavior are separately reviewed.
+- Continue implementing compatible local-first Home sections in the current feature branch/PR where practical.
+- Keep source review, contract checks, and CI validation proportionate to each change; a green CI run does not itself mean the feature batch is complete.
+- Defer the consolidated APK build and Android device/end-to-end test until the agreed Home feature batch is ready.
+- Before closing the batch, review the accumulated diff, run required CI checks, build through the private signed-build workflow, and perform one coherent Android smoke/regression pass.
+- This cadence does not waive CI or source review, and does not authorize merging any PR without Nyx's explicit approval.
+
+## 15. New in your library — feature branch
+
+A compact **New in your library** section is implemented on `feature/home-recently-read`:
+
+- Reuses the existing local `updatesView`, `UpdatesWithRelations` mapper, and repository/interactor path; it does not start an update scan or make network requests.
+- Adds a bounded SQLDelight query selecting at most four latest fetched update entries, one per manga, within the last 30 days. A deterministic chapter-ID tie-breaker prevents duplicate manga entries when fetch timestamps match.
+- Home displays the manga cover, title, and latest chapter name; tapping a cover opens the existing manga detail route.
+- Manga already shown in Continue Reading or Recently Read is omitted from this section to reduce repetition.
+- The section stays hidden when there are no eligible locally recorded updates.
+- Adds base and Indonesian labels.
+
+**Validation boundary:** the previous CI run is green for the earlier Recently Read-only head; these update-section changes require a fresh CI run. APK build and Android device testing are intentionally deferred until the Home feature batch is complete.
+
+## 16. Next Home development direction
+
+Continue with small, bounded local-first sections that reuse existing Mihon-owned data. Keep recommendation ranking, external metadata, Source Health integration, Trending/Hidden Gems, VPN automation, and Home-owned prefetch out of scope until their contracts and resource behavior are separately reviewed.
