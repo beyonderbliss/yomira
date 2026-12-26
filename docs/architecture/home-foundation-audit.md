@@ -260,3 +260,22 @@ After PR #4 is reviewed and merged with Nyx's approval, move to the **personaliz
 5. Define a small, explainable, local-first profile and ranking contract before implementing Picked for You or Because You Read.
 
 Do not introduce a remote metadata provider, recommendation engine, Source Health runtime dependency, Trending/Hidden Gems, VPN automation, or Home-owned prefetch as part of this audit/design slice. Keep the reader and the existing local Home sections independent of recommendation availability.
+
+## 18. Home personalization foundation audit — 2026-12-26
+
+The initial local-data and privacy audit is recorded in [Home Personalization Foundation](home-personalization-contract.md) on `feature/home-personalization-foundation`.
+
+Verified findings:
+- Existing manga rows are source-specific, unique by `(source_id, remote_url)`; no Yomira-owned canonical cross-source identity table or mapping contract exists in the inspected schema.
+- Local signals include favorites, categories, notes, chapter bookmarks, read state, last-page progress, history timestamps, and reading duration.
+- The reader resolves global and source/extension-specific incognito state. Its normal progress, history, and automatic tracker-progress writes are guarded when incognito is active.
+- Categories are user organization, not inherently sentiment. Bookmarks and reading activity are not proof of liking.
+- Current Home sections consume existing local Mihon data and do not constitute a preference profile or recommendation engine.
+
+Design status:
+- A conservative local-first, read-only, explainable profile contract v0.1 is proposed.
+- No profile schema, ranking weights, recommendation engine, metadata provider, or UI was implemented.
+- Existing Home sections and the reader remain independent of personalization.
+- Remaining checks include incognito transition edge cases, tracker score provenance, and focused tests for the reader privacy boundary.
+
+The audit and contract are source-inspection evidence only. No application build, GitHub Actions run, or Android device test was required or triggered for this documentation-only change.
