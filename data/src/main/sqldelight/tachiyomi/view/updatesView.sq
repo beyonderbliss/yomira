@@ -99,3 +99,37 @@ WHERE read = 0
 AND dateUpload > :after
 ORDER BY dateFetch DESC
 LIMIT :limit;
+
+
+getHomeUpdates:
+SELECT
+    current.mangaId,
+    current.mangaTitle,
+    current.chapterId,
+    current.chapterName,
+    current.scanlators,
+    current.chapterUrl,
+    current.read,
+    current.bookmark,
+    current.lastPageRead,
+    current.sourceId,
+    current.favorite,
+    current.thumbnailUrl,
+    current.coverLastModified,
+    current.dateUpload,
+    current.dateFetch,
+    current.excludedScanlator
+FROM updatesView AS current
+WHERE current.dateUpload > :after
+AND NOT EXISTS (
+    SELECT 1
+    FROM updatesView AS newer
+    WHERE newer.mangaId = current.mangaId
+    AND newer.dateUpload > :after
+    AND (
+        newer.dateFetch > current.dateFetch
+        OR (newer.dateFetch = current.dateFetch AND newer.chapterId > current.chapterId)
+    )
+)
+ORDER BY current.dateFetch DESC
+LIMIT :limit;
