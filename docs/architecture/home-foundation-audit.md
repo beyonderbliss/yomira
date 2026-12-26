@@ -193,17 +193,18 @@ The last point confirms that the Home action preserves the existing reader/progr
 - The test covers the listed happy paths only. It does not establish offline behavior, slow-network behavior, performance budgets, every navigation/back-stack edge case, or all device configurations.
 - GitHub Actions Run #18 remains separate source-validation evidence for the original Home PR source head; it is not the Android device test.
 
-## 12. Continue Reading visual enhancement — feature branch
+## 12. Continue Reading visual enhancement — merged
 
-The first visual enhancement is implemented on `feature/home-continue-reading-polish`:
+The Continue Reading cover enhancement was integrated into `main` through PR #3:
 
-- The Continue Reading card now places the manga cover beside the title, chapter, and existing Continue action.
-- It reuses `eu.kanade.presentation.manga.components.MangaCover.Book`, Coil, and `Manga.asMangaCover()`.
-- The existing `GetNextChapters` / `GetManga` read path and `ReaderActivity` action are unchanged.
-- No metadata provider, recommendation engine, Source Health dependency, VPN behavior, Home-owned prefetch, or new network request was added by this UI change.
-- Existing loading, error, and empty states remain unchanged.
+- PR: [#3 — Home: enrich Continue Reading with manga cover](https://github.com/beyonderbliss/yomira/pull/3).
+- Squash merge commit: `f3c393c26d135ed3c8e11129a733536b22d1a1f7`.
+- Source head: `6d9740abc3b94719f237b49ba112f0aa78cd7633`.
+- GitHub Actions Run #26 completed successfully for that exact source head: `spotlessCheck`, `testDebugUnitTest`, and `verifySqlDelightMigration` passed.
+- The Continue Reading card reuses `MangaCover.Book`, Coil, and `Manga.asMangaCover()`; its existing `GetNextChapters` / `GetManga` read path and `ReaderActivity` action remain unchanged.
+- The earlier Android smoke test validates the existing resume behavior, not the newly added cover presentation. The cover presentation itself still needs device confirmation.
 
-**Validation:** the branch diff and reused cover API were source-inspected after editing. A local Gradle run was not available in this session; public PR validation is pending. The 2026-12-26 device smoke test in §11 validates the pre-existing Continue Reading behavior, not this newly changed cover presentation. The visual change still needs CI and device confirmation.
+No metadata provider, recommendation engine, Source Health dependency, VPN behavior, Home-owned prefetch, or new network request was introduced by this visual enhancement.
 
 ## 13. Recently Read — feature branch
 
