@@ -193,14 +193,20 @@ The last point confirms that the Home action preserves the existing reader/progr
 - The test covers the listed happy paths only. It does not establish offline behavior, slow-network behavior, performance budgets, every navigation/back-stack edge case, or all device configurations.
 - GitHub Actions Run #18 remains separate source-validation evidence for the original Home PR source head; it is not the Android device test.
 
-## 12. Next Home development slice
+## 12. Continue Reading visual enhancement — feature branch
 
-The next incremental UI step is to improve the existing Continue Reading card with the manga's cover and a clearer visual hierarchy, reusing Mihon's existing `MangaCover` / Coil pipeline and the existing `Manga.asMangaCover()` adapter.
+The first visual enhancement is implemented on `feature/home-continue-reading-polish`:
 
-This slice must:
-- Keep the current `GetNextChapters` / `GetManga` read path and `ReaderActivity` action.
-- Add no new remote requests, metadata provider, recommendation engine, Source Health dependency, VPN behavior, or Home-owned prefetch.
-- Preserve independent loading, error, and empty states.
-- Avoid changing History behavior or scope.
+- The Continue Reading card now places the manga cover beside the title, chapter, and existing Continue action.
+- It reuses `eu.kanade.presentation.manga.components.MangaCover.Book`, Coil, and `Manga.asMangaCover()`.
+- The existing `GetNextChapters` / `GetManga` read path and `ReaderActivity` action are unchanged.
+- No metadata provider, recommendation engine, Source Health dependency, VPN behavior, Home-owned prefetch, or new network request was added by this UI change.
+- Existing loading, error, and empty states remain unchanged.
 
-After this visual slice is validated, Home can grow through other local-first sections in small steps. Recommendation intelligence, external metadata, availability-aware discovery, and resource scheduling remain later phases governed by the Home plan and their respective contracts.
+**Validation:** the branch diff and reused cover API were source-inspected after editing. A local Gradle run was not available in this session; public PR validation is pending. The 2026-12-26 device smoke test in §11 validates the pre-existing Continue Reading behavior, not this newly changed cover presentation. The visual change still needs CI and device confirmation.
+
+## 13. Next Home development direction
+
+After the cover enhancement passes validation, continue with a small local-first section using data already owned by Mihon, such as a compact Recently Read context. Reuse existing history/read-state flows rather than creating a second reading-history store or expanding the History screen into a timeline.
+
+Do not add recommendation ranking, external metadata, Source Health integration, Trending/Hidden Gems, VPN automation, or Home-owned prefetch in this next slice. Those remain later phases governed by the Home plan and their respective contracts.
