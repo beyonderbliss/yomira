@@ -1,7 +1,6 @@
 package eu.kanade.tachiyomi.ui.home
 
 import androidx.activity.compose.ReportDrawnWhen
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,6 +50,7 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.history.interactor.GetNextChapters
@@ -58,7 +58,6 @@ import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
-import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
@@ -163,10 +162,8 @@ fun HomeTab() {
                         ) {
                             MangaCover.Book(
                                 data = item.coverData,
-                                modifier = Modifier.clickable {
-                                    navigator.push(MangaRoute(item.mangaId))
-                                },
                                 contentDescription = item.title,
+                                onClick = { navigator.push(MangaRoute(item.mangaId)) },
                             )
                             Text(
                                 text = item.title,
