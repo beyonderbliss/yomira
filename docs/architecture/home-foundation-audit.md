@@ -377,3 +377,56 @@ The backup model serializes source ID/URL, selected manga data, and optional cha
 **Design consequence:** a feedback record with only a foreign key to local manga.id and ON DELETE CASCADE would be lost during Clear Database. The safer direction is a non-cascading source-entry-scoped record that survives source-row deletion and reconnects only after exact identity confirmation. The current Mihon pair (source_id, remote_url) is a restore lookup key, not a canonical work identity; URL/source changes and orphan management still need a product/technical decision before schema approval.
 
 No app code, SQLDelight schema, migration, or backup format changed.
+
+
+## 25. Source identity and feedback reconciliation audit — 2026-12-26
+
+### 25.1 Verified implementation evidence
+
+- `data/src/main/sqldelight/tachiyomi/data/manga.sq` defines `manga.id` as the local primary key and a unique constraint on `(source_id, remote_url)`.
+- The same query file resolves an entry by `source_id` plus `remote_url`; it does not use title or local ID for this lookup.
+- Mihon backup restore uses the same pair as the current source-entry lookup identity, while backup records do not serialize the local manga primary key. A restored entry may therefore receive a different local `manga.id`.
+- `domain/src/main/java/tachiyomi/domain/manga/model/Manga.kt` exposes `id`, `source`, and `url` as distinct fields.
+- `domain/src/main/java/tachiyomi/domain/source/model/Source.kt` exposes numeric `id`, name, language, and presentation fields; it does not include an extension package identifier.
+- `data/src/main/java/tachiyomi/data/source/SourceRepositoryImpl.kt` maps `source.id` directly into the domain source model.
+- `domain/src/main/java/tachiyomi/domain/manga/model/MangaUpdate.kt` exposes partial user/state fields but no source ID or remote URL field. This inspected update model is not a mechanism for changing a manga's source-entry identity.
+- The inspected manga table's uniqueness constraint makes duplicate exact source-entry pairs invalid in the normal database state.
+
+### 25.2 Source ID continuity limitation
+
+The current domain source model does not expose an immutable extension-package identity that Yomira could use as a second automatic matching key.
+
+The extension declaration documentation for the current ecosystem describes source IDs as generated from source name, language, and a version seed unless explicitly assigned. It also documents preserving an existing ID during renames when continuity is intended. See:
+- https://github.com/keiyoushi/extensions-source/blob/main/docs/extension-module.md
+- https://github.com/keiyoushi/extensions-source/blob/main/CONTRIBUTING.md
+
+This is external extension-authoring behavior and must not be generalized into a guarantee that every installed extension preserves its ID. It confirms that numeric source ID continuity is not something Yomira can independently guarantee.
+
+### 25.3 Bounded conclusion
+
+**Verified:** `(source_id, remote_url)` is the exact source-entry lookup pair used by the inspected Mihon data/restore paths. `manga.id` is local and non-portable.
+
+**Verified:** the inspected domain Source model does not provide an independent extension package identity.
+
+**Not established:** a universal, immutable source identity across all extension renames, forks, source migrations, or URL restructures.
+
+**Not established:** an automatic safe mapping from a changed source ID or URL to its former identity.
+
+**Not established:** a current in-app workflow that can prove two source entries with changed keys are the same work.
+
+Therefore, automatic feedback reconciliation must use only exact `(source_id, remote_url)` matching. A changed pair remains orphaned until an explicit user-confirmed rebind. No title/author/artist/cover/chapter similarity, tracker ID, source display name, or URL normalization is approved as an automatic fallback.
+
+### 25.4 Design outcome
+
+The formal proposal is recorded in `docs/architecture/home-personalization-contract.md` sections 14–15:
+
+- Separate immutable Yomira feedback-record identity from source-entry identity.
+- Use a Yomira-generated opaque record ID (UUID recommended) for record continuity.
+- Use the exact `(source_id, remote_url)` pair under the `mihon-source-entry/v1` identity namespace for automatic attachment.
+- Derive Attached / Orphaned / Source unavailable / Conflict states through exact lookup; do not require a cascading `manga.id` foreign key.
+- Preserve orphaned feedback indefinitely unless the user explicitly rebinds or deletes it.
+- Reattach automatically only when the exact pair returns, including after restore with a new local manga ID.
+- Require explicit, atomic, collision-checked user confirmation to bind a record to a changed pair.
+- Keep feedback out of Mihon's current backup format; dedicated Yomira export/import remains a separate future design.
+
+This is a source/documentation audit and domain contract proposal only. No SQLDelight schema, migration, DAO, repository, UI, app code, or backup behavior was changed.
