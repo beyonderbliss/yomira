@@ -362,3 +362,18 @@ The design also records that removing a title from the Library must not clear fe
 The first persistent-feedback implementation is proposed to remain local and survive normal app updates/migrations, but not silently join Mihon's existing backup format. Dedicated export/import is deferred and data-loss behavior after app-data removal/reinstall must be documented. Focused state-machine, Incognito action-boundary, candidate-eligibility, and storage-failure tests are required before shipping.
 
 This is design only. No SQLDelight schema, migration, application code, or backup behavior has changed.
+
+
+## 24. Manga cleanup and backup lifecycle audit — 2026-12-26
+
+Source inspection now distinguishes three operations:
+
+- **Remove from Library:** sets favoriteAt = null; it does not delete the manga row. Optional downloaded-file deletion is a separate operation.
+- **Advanced → Clear Database:** deletes selected non-library manga rows by source. By default, rows with any read chapter or nonzero last-page progress are retained; disabling the option deletes all selected non-library rows. Manga deletion cascades to chapters, history, manga-category links, tracker rows, and excluded scanlators. Reset history rows are also deleted after cleanup.
+- **Backup/restore:** backup includes favorites and, when enabled, non-library manga with at least one read chapter or nonzero last-page progress. Unread non-library source entries are omitted. Restore matches entries by (source_id, remote_url), inserts a new local row if missing, and merges existing local rows without deleting unrelated entries absent from the backup.
+
+The backup model serializes source ID/URL, selected manga data, and optional chapter/history/tracker/category/settings data, but contains no Yomira feedback. Local manga database IDs are not serialized. Restore can assign a new local ID after cleanup; it matches existing rows by source ID and URL. Automatic backup rotation retains at most four matching backup files in its configured directory.
+
+**Design consequence:** a feedback record with only a foreign key to local manga.id and ON DELETE CASCADE would be lost during Clear Database. The safer direction is a non-cascading source-entry-scoped record that survives source-row deletion and reconnects only after exact identity confirmation. The current Mihon pair (source_id, remote_url) is a restore lookup key, not a canonical work identity; URL/source changes and orphan management still need a product/technical decision before schema approval.
+
+No app code, SQLDelight schema, migration, or backup format changed.
