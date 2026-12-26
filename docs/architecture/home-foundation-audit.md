@@ -226,19 +226,37 @@ Nyx's product decision for the current Home development phase is to validate rel
 - Before closing the batch, review the accumulated diff, run required CI checks, build through the private signed-build workflow, and perform one coherent Android smoke/regression pass.
 - This cadence does not waive CI or source review, and does not authorize merging any PR without Nyx's explicit approval.
 
-## 15. New in your library — feature branch
+## 15. New in your library — PR #4 candidate
 
 A compact **New in your library** section is implemented on `feature/home-recently-read`:
 
 - Reuses the existing local `updatesView`, `UpdatesWithRelations` mapper, and repository/interactor path; it does not start an update scan or make network requests.
-- Adds a bounded SQLDelight query selecting at most four latest fetched update entries, one per manga, within the last 30 days. A deterministic chapter-ID tie-breaker prevents duplicate manga entries when fetch timestamps match.
-- Home displays the manga cover, title, and latest chapter name; tapping a cover opens the existing manga detail route.
-- Manga already shown in Continue Reading or Recently Read is omitted from this section to reduce repetition.
+- Adds a bounded SQLDelight query selecting one latest update entry per manga within the last 30 days. It chooses the latest fetched entry using `dateFetch`, with a deterministic chapter-ID tie-breaker when fetch timestamps match. The 30-day eligibility window uses the chapter's source-provided `dateUpload`; this is distinct from when Yomira detected/fetched the update.
+- The section includes both read and unread chapters. It represents recently published/recorded library updates, not an unread-only queue.
+- Home displays the manga cover, title, and chapter name; tapping a cover opens the existing manga detail route.
+- Manga already shown in Continue Reading or Recently Read is omitted from this section to reduce repetition. Because the SQL query is limited before this UI-level de-duplication, the rendered section can contain fewer than four entries.
 - The section stays hidden when there are no eligible locally recorded updates.
-- Adds base and Indonesian labels.
+- Adds base and Indonesian labels. The English label is **New in your library**; the Indonesian label is **Pembaruan di pustaka**.
 
-**Validation boundary:** the previous CI run is green for the earlier Recently Read-only head; these update-section changes require a fresh CI run. APK build and Android device testing are intentionally deferred until the Home feature batch is complete.
+**Validation:** PR #4 head `26106079f4d934e1e0afae58fe0d8b8d0cf428f5` passed GitHub Actions Run #37 (`spotlessCheck`, `testDebugUnitTest`, and `verifySqlDelightMigration` all succeeded). This is source/CI validation, not Android runtime validation. APK build and device testing remain deferred until the Home feature batch is complete.
 
-## 16. Next Home development direction
+## 16. PR #4 validation checkpoint — 2026-12-26
 
-Continue with small, bounded local-first sections that reuse existing Mihon-owned data. Keep recommendation ranking, external metadata, Source Health integration, Trending/Hidden Gems, VPN automation, and Home-owned prefetch out of scope until their contracts and resource behavior are separately reviewed.
+- PR: [#4 — Home: add local-first reading context sections](https://github.com/beyonderbliss/yomira/pull/4).
+- Base: `main`; head branch: `feature/home-recently-read`.
+- Validated head: `26106079f4d934e1e0afae58fe0d8b8d0cf428f5`.
+- Run #37 completed successfully. Formatting, unit tests, and SQLDelight migration verification passed.
+- PR #4 remains open and unmerged. A green run does not authorize merging.
+- The current Home feature batch is not yet complete. The consolidated private APK build and Android smoke/regression test remain deferred until the batch is complete.
+
+## 17. Next Home development direction
+
+After PR #4 is reviewed and merged with Nyx's approval, move to the **personalization foundation**, not directly to a recommendation UI:
+
+1. Audit the existing local data that can safely inform personalization: library/favorites, categories, reading progress/history, bookmarks, and explicit user feedback if available.
+2. Separate explicit preference from weak behavioral inference. Reading a title is not proof of liking it; pausing or abandoning is not proof of disliking it.
+3. Respect the product privacy boundary: incognito activity must not contribute to personalization.
+4. Review the existing metadata and manga-identity plans before designing any profile or candidate model. A source-specific manga entry must not be silently treated as a globally unique work.
+5. Define a small, explainable, local-first profile and ranking contract before implementing Picked for You or Because You Read.
+
+Do not introduce a remote metadata provider, recommendation engine, Source Health runtime dependency, Trending/Hidden Gems, VPN automation, or Home-owned prefetch as part of this audit/design slice. Keep the reader and the existing local Home sections independent of recommendation availability.
