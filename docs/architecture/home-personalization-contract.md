@@ -324,3 +324,126 @@ Only confirmed mappings may be used to aggregate taste, transfer explicit feedba
 5. Add cross-source aggregation only after confirmed mapping behavior has focused tests.
 
 This keeps the initial personalization work useful without pretending Yomira already knows which entries across extensions are the same work.
+
+
+## 11. Local Preference Profile v0.1 — proposed design
+
+### 11.1 What the profile is
+
+The profile is a **derived, local snapshot of evidence**, not a personality model and not a single taste score. It exists to answer a narrow product question: which content attributes has the user explicitly selected or repeatedly curated, and what evidence supports that explanation?
+
+The profile must preserve the distinction between:
+
+- **Explicit feedback:** direct Yomira actions with the semantics defined in §9.
+- **Curated interest:** library membership/favorites, which show deliberate keeping but are not a rating.
+- **Content descriptors:** source-provided genres, authors, artists, themes, and other metadata attached to the exact source entry.
+- **Behavioral observations:** progress, completion, history, bookmarks, and duration. These remain excluded from v0.1 profile derivation until the Incognito lifecycle and persistence boundary have focused tests. Their existence in Mihon's database is not sufficient proof that every stored row is safe to interpret as personalization input.
+
+A profile field must always be traceable to its source evidence. If the evidence is absent, stale, ambiguous, or unavailable, the profile must say so rather than inventing a preference.
+
+### 11.2 v0.1 profile shape (conceptual; not a database schema)
+
+A computed profile may expose:
+
+- explicitPreferences: source-entry-scoped positive/negative feedback and its current state.
+- curatedEntries: exact source entries currently in the user's library/favorites.
+- interestDescriptors: metadata descriptors observed on curated entries, retained with source-entry provenance and counts; these are hints, not claims that the user likes every descriptor.
+- excludedEntries: entries marked Not interested or Hide, with the distinct reason preserved.
+- alreadyReadEntries: entries the user explicitly marked Already read.
+- explanations: evidence references that can be rendered as human-readable reasons.
+- coverage: whether the profile is empty, partial, or usable, and which evidence classes are unavailable.
+
+This shape is a domain-level projection. Do not persist a duplicated aggregate profile in v0.1. Compute it from the source-of-truth local rows plus the dedicated feedback store when that store is implemented. If later profiling becomes expensive, introduce a rebuildable cache only after measuring the cost and defining invalidation.
+
+### 11.3 Source-of-truth ownership
+
+- Mihon remains owner of manga rows, favorites, categories, notes, chapter progress, bookmarks, and history.
+- Yomira owns explicit Home feedback and any future derived profile/cache.
+- The profile reads Mihon state; it does not rewrite favorites, categories, notes, chapter state, history, or tracker records.
+- Clearing/rebuilding a derived profile must not clear Mihon data or explicit feedback.
+- Clearing explicit feedback is a separate user action with clear scope and confirmation.
+- Removing a source entry may cascade or orphan feedback only according to an explicitly designed lifecycle rule; do not let a foreign-key cascade silently erase a user's explicit preference without deciding that behavior.
+
+### 11.4 Input policy for v0.1
+
+| Input | Profile use | Reason |
+|---|---|---|
+| More like this | Include as explicit positive evidence for that exact source entry | User intent is direct |
+| Not interested | Exclude that entry from recommendation candidates; retain negative reason | User intent is direct, but is not a broad genre dislike |
+| Already read | Mark that entry as already read for recommendation eligibility | Status correction, not taste |
+| Hide | Suppress that entry from Home recommendation surfaces | Presentation preference, not negative taste |
+| Favorite/library membership | Include as curated-interest context | Deliberate curation, but not an unconditional like |
+| Source-provided genre/author/artist | Preserve as descriptors attached to curated source entries | Metadata is source-specific and may be incomplete |
+| Category names and membership | Exclude from sentiment inference | Arbitrary user labels have no universal meaning |
+| User notes | Exclude from automatic parsing | Free text may be private, ambiguous, or unrelated to taste |
+| Bookmark, page progress, read state, history, duration | Exclude from v0.1 profile derivation | Incognito lifecycle and delayed persistence boundary are not yet verified by focused tests |
+| Tracker score/status/progress | Exclude | Mixed provenance and external-account semantics |
+| Cross-source metadata match | Exclude unless separately confirmed | No canonical identity/mapping exists yet |
+
+The exclusion of behavioral observations is deliberately conservative and may be revisited only after the Incognito correction is implemented, tested, and the product explicitly approves which behaviors are useful. This does not remove those signals from Mihon's existing reader or Home sections.
+
+### 11.5 Explainability without opaque scoring
+
+Do not approve a numeric preference score or weights in v0.1. The first explanation model is evidence-based:
+
+- “Because you saved this title to your library” — curated-interest reason.
+- “Because you selected More like this for this title” — explicit positive reason.
+- “Hidden by you” — suppression state, not a taste explanation.
+- “Marked Already read by you” — eligibility/status reason.
+- “Not recommended because you marked this title Not interested” — explicit negative reason.
+
+A descriptor-based reason may be shown only when the candidate and the evidence share a trustworthy, source-attributed descriptor. Phrase it as a match, not a certainty about the user's identity or personality; for example, “Shares the action genre found in several titles in your library,” not “You love action manga.”
+
+Every reason should expose the evidence class and source entry behind it. If a title has no explainable match, do not manufacture one merely to fill a recommendation card.
+
+### 11.6 Candidate eligibility and ordering
+
+Apply explicit user corrections as hard, explainable eligibility rules before any future ranking:
+
+1. Hide suppresses the entry from Home recommendation surfaces.
+2. Not interested excludes the exact entry from recommendation candidates.
+3. Already read marks the entry as already read and excludes it from an unread-discovery queue; another surface may still show it if it has a different explicit purpose.
+4. More like this adds a positive explicit reason but does not override Hide or Not interested unless the user changes those states.
+5. Existing library entries should not be presented as undiscovered recommendations; they may still appear in existing library/reading-context sections.
+
+After these rules, v0.1 may group candidates by explainable evidence (explicit match, curated metadata match, or no personal evidence). Do not claim a quality ordering or a calibrated relevance ranking until a separate ranking contract defines tie-breaking, diversity, freshness, and validation.
+
+### 11.7 Empty, partial, and unavailable states
+
+- **Empty:** no explicit feedback and no usable curated entries. Continue Reading and existing Home sections remain unchanged; no forced onboarding.
+- **Partial:** curated entries exist but source metadata is missing or inconsistent. Show only evidence-backed explanations; do not block Home.
+- **Usable:** at least one valid evidence path exists for a candidate. Show the reason and preserve the ability to correct it.
+- **Unavailable:** profile computation or feedback storage fails. Fail open for reading and fail closed for personalization writes: keep existing Home and Reader usable, but do not silently lose or pretend to save a feedback action. Surface a retryable, understandable result.
+
+### 11.8 Privacy, retention, and user control
+
+- All v0.1 profile computation and feedback storage remain on-device.
+- No remote account, telemetry, AI provider, metadata lookup, source probe, or network request is required.
+- Never store raw page content, images, credentials, cookies, unrestricted source URLs, or user notes in the profile.
+- Feedback is not captured during global or source-specific Incognito.
+- Do not infer or backfill preference from activity that occurred during an Incognito session.
+- Provide a future way to inspect and clear explicit feedback separately from Mihon's library/history.
+- Derived profile data must be rebuildable and disposable without deleting source data.
+- Define backup/export behavior for explicit feedback before shipping its persistent store; do not silently include private preference data in an existing Mihon backup format.
+
+### 11.9 Performance and dependency boundaries
+
+- Profile derivation must use bounded local queries and run off the main thread.
+- Read only the fields needed for profile evidence; do not load chapter/page content or images to infer preference.
+- Do not scan all chapters/history on every Home render.
+- Cache only if measurement demonstrates a need; any cache must be rebuildable and invalidated by relevant library/feedback changes.
+- Reader launch, page loading, downloads, and existing Home sections must not wait for profile derivation.
+- No Home-owned prefetch, remote metadata provider, Source Health evaluator call, VPN action, or extension request is part of this contract.
+
+### 11.10 Implementation gates
+
+The following must be completed before implementation of persistent feedback/profile code:
+
+1. Approve the conceptual profile shape and the conservative input policy in this section.
+2. Define the exact persistent feedback lifecycle, including mutually exclusive positive/negative preference, independent Already read/Hide states, undo, source-entry deletion, and backup/export.
+3. Resolve and test the Incognito persistence boundary before enabling any behavioral profile input. Explicit feedback must also check current Incognito state at the action boundary.
+4. Add domain tests for feedback state transitions, candidate eligibility, explanation provenance, and profile rebuild/clear behavior.
+5. Define a minimal repository API and SQLDelight migration only after the lifecycle is stable.
+6. Keep cross-source aggregation and numeric ranking as separate later decisions.
+
+No schema, migration, repository, ViewModel, ranking weights, recommendation UI, or application code is authorized or implemented by this design section.
