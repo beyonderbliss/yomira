@@ -23,6 +23,7 @@
     <string name="home_continue_reading">Continue reading</string>
     <string name="home_recently_read">Recently read</string>
     <string name="home_reading_updates">New in your library</string>
+    <string name="home_see_all">See all</string>
     <string name="home_continue">Continue</string>
     <string name="home_no_reading">Your reading progress will appear here after you start reading.</string>
     <string name="home_loading_error">Could not load your reading progress.</string>
