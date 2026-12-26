@@ -328,3 +328,15 @@ The progress write path confirms why a superficial fix would be unsafe: pending 
 A recursive tree audit at baseline `f8633ea65a35dbe66a134c20c594d508bddc275c` found no ReaderViewModel/incognito-specific test file. This is not proof that no indirect coverage exists. Focused tests should be added with any eventual code correction.
 
 **Decision:** no reader code was changed. Mid-session activation semantics and the required concurrency guarantee must be defined before selecting a fix. The personalization profile remains local/read-only and must not collect any independent reader activity events.
+
+
+## 21. Personalization feedback and identity design — 2026-12-26
+
+The Home Personalization Foundation contract now records two proposed v0.1 boundaries:
+
+- **Explicit feedback semantics:** More like this is positive explicit evidence; Not interested applies to the specific work and must not become a broad genre/author dislike; Already read is an eligibility/status correction rather than a rating; Hide is reversible Home presentation suppression rather than a negative taste signal. Feedback remains separate from behavioral inference, attaches to a source-specific entry unless a confirmed work identity exists, and is not captured during Incognito.
+- **Manga Identity:** source entries, Yomira work identities, and external metadata-provider identities are distinct. Only confirmed mappings may support cross-source taste aggregation, feedback propagation, deduplication, or claims that two extension entries represent the same work. Mapping provenance, evidence, confidence, status, user correction/unlink, and orphan handling are required design concerns.
+
+These are proposed contracts, not implemented behavior or an approved schema. No numeric ranking weights, automatic merge threshold, provider choice, profile table, feedback table, or recommendation UI has been introduced.
+
+The current safe sequence is to keep any first profile source-local, decide/approve the feedback semantics, then design the minimal local feedback lifecycle. Cross-source recommendation work remains deferred until identity mapping and correction behavior can be tested independently.
