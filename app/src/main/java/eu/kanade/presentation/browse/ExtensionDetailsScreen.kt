@@ -59,6 +59,7 @@ import eu.kanade.tachiyomi.util.system.startActivityOrToast
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Eyeglasses2
 import mihon.icons.materialsymbols.rounded.Settings
+import tachiyomi.domain.source.health.SourceHealthAssessment
 import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
@@ -116,6 +117,7 @@ fun ExtensionDetailsScreen(
                 ?.takeIf { it.isNotBlank() }
                 ?.let { website -> { uriHandler.openUri(website) } },
             sources = state.sources,
+            healthAssessments = state.healthAssessments,
             incognitoMode = state.isIncognito,
             onClickSourcePreferences = onClickSourcePreferences,
             onClickUninstall = onClickUninstall,
@@ -131,6 +133,7 @@ private fun ExtensionDetails(
     extension: Extension.Loaded,
     onClickStore: (() -> Unit)?,
     sources: List<ExtensionSourceItem>,
+    healthAssessments: Map<Long, List<SourceHealthAssessment>>,
     incognitoMode: Boolean,
     onClickSourcePreferences: (sourceId: Long) -> Unit,
     onClickUninstall: () -> Unit,
@@ -177,6 +180,7 @@ private fun ExtensionDetails(
             SourceSwitchPreference(
                 modifier = Modifier.animateItem(),
                 source = source,
+                healthAssessments = healthAssessments[source.source.id].orEmpty(),
                 onClickSourcePreferences = onClickSourcePreferences,
                 onClickSource = onClickSource,
             )
@@ -419,11 +423,32 @@ private fun InfoDivider() {
 @Composable
 private fun SourceSwitchPreference(
     source: ExtensionSourceItem,
+    healthAssessments: List<SourceHealthAssessment>,
     onClickSourcePreferences: (sourceId: Long) -> Unit,
     onClickSource: (sourceId: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+
+    val healthSummary = healthAssessments
+        .sortedWith(compareBy({ it.operation.name }, { it.networkContext?.transport?.name.orEmpty() }))
+        .joinToString(separator = "\n") { assessment ->
+            val operation = assessment.operation.name.lowercase().replace('_', ' ')
+                .replaceFirstChar { it.uppercase() }
+            val status = assessment.status.name.lowercase().replace('_', ' ')
+            val confidence = assessment.confidence.name.lowercase()
+            val context = assessment.networkContext?.let {
+                val vpn = when (it.isVpnActive) {
+                    true -> "VPN on"
+                    false -> "VPN off"
+                    null -> "VPN unknown"
+                }
+                "${it.transport.name.lowercase()}, $vpn"
+            } ?: "network context unknown"
+            "$operation: $status ($confidence) · $context"
+        }.ifEmpty {
+            stringResource(MR.strings.source_health_no_observations)
+        }
 
     TextPreferenceWidget(
         modifier = modifier,
@@ -432,6 +457,7 @@ private fun SourceSwitchPreference(
         } else {
             LocaleHelper.getSourceDisplayName(source.source.legacyLang, context)
         },
+        subtitle = stringResource(MR.strings.source_health) + "\n" + healthSummary,
         widget = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
