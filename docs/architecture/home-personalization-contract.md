@@ -1,6 +1,6 @@
 # Home Personalization Foundation
 
-**Status:** Audit completed; design contract v0.1 (proposed, not implemented)
+**Status:** Audit completed; design contract v0.2 (proposed, not implemented)
 **Baseline:** `main` at `4358879ab8176b4ed45c610aabf7aebd0dcd1804`
 **Working branch:** `feature/home-personalization-foundation`
 **Decision authority:** Nyx
@@ -492,7 +492,7 @@ If a user changes a state later, the latest successful action for that same dime
 - Removing a title from the Library is not the same as deleting its source entry and must not clear explicit feedback.
 - Clearing/rebuilding the derived profile never deletes feedback.
 - Deleting all Yomira feedback is a separate user-controlled operation.
-- Source-entry cleanup is unresolved: Mihon can remove non-library source rows during normal cleanup. The future implementation must choose between preserving an orphaned feedback record with a stable source-entry identity or explicitly deleting it under a clearly disclosed cleanup policy. A cascading foreign key must not silently decide this product behavior.
+- Source-entry cleanup and orphan retention are resolved at the domain-contract level in §§14–15: feedback survives source-row deletion, becomes orphaned when its exact source-entry pair is absent, and is deleted only by explicit user action. SQLDelight representation and migration remain unselected. A cascading foreign key must not silently decide this product behavior.
 - Uninstalling an extension must not be treated as a user request to clear feedback.
 - Feedback remains local. It is not automatically uploaded or included in Mihon's existing backup/export payload.
 
@@ -587,7 +587,7 @@ For the first Yomira feedback store:
 7. Keep feedback out of Mihon's existing backup format for the first implementation. A dedicated Yomira export/import can be designed separately; automatic backup rotation means it must not be the only recovery mechanism.
 8. If dedicated export/import is later added, define versioning, identity validation, conflict/merge behavior, privacy warning, and how orphaned source entries are represented.
 
-The current evidence supports a **non-cascading, source-entry-scoped feedback record** as the safer direction, but does not yet approve its concrete primary key or SQL schema. A future stable Yomira source-entry token may be warranted if source URLs can change; this must be resolved before migration.
+The current evidence supports a **non-cascading, source-entry-scoped feedback record**. Sections 14–15 now define its domain identity and orphan lifecycle: an opaque Yomira feedback-record ID plus exact `(source_id, remote_url)` binding, with explicit user-confirmed rebind for changed identities. No concrete SQL primary key, table, foreign key, or migration is approved.
 
 No application code, database schema, migration, backup format, or cleanup behavior was changed by this audit.
 
