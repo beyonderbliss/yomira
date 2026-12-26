@@ -351,3 +351,14 @@ For v0.1, only explicit feedback and curated library/favorite context may contri
 The profile is proposed as a computed domain projection, not a duplicated persistent aggregate. Mihon remains source of truth for library and reader data; Yomira will own explicit Home feedback. Feedback lifecycle, backup/export, source-entry deletion, Incognito action-boundary checks, and focused domain tests are implementation gates. No schema, migration, repository, ranking weights, UI, or application code has been added.
 
 This is a proposed design, not an implemented capability. It intentionally allows a useful source-local foundation while deferring cross-source aggregation, behavioral learning, and numeric ranking.
+
+
+## 23. Explicit feedback lifecycle design — 2026-12-26
+
+The proposed feedback state model now separates three dimensions per exact source entry: a mutually exclusive preference stance (Neutral / More like this / Not interested), an independent Already read correction, and an independent Hidden presentation flag. Undo affects only the selected dimension; repeated actions are idempotent; timestamps record change order but do not create preference strength or decay.
+
+The design also records that removing a title from the Library must not clear feedback, profile rebuild must not delete feedback, and source-entry cleanup cannot silently rely on a cascading foreign key. Retention of feedback after source-row cleanup remains an explicit unresolved design choice because Mihon's cleanup can remove non-library entries.
+
+The first persistent-feedback implementation is proposed to remain local and survive normal app updates/migrations, but not silently join Mihon's existing backup format. Dedicated export/import is deferred and data-loss behavior after app-data removal/reinstall must be documented. Focused state-machine, Incognito action-boundary, candidate-eligibility, and storage-failure tests are required before shipping.
+
+This is design only. No SQLDelight schema, migration, application code, or backup behavior has changed.
