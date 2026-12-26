@@ -16,6 +16,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +31,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.navigation3.runtime.result.LocalResultEventBus
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -76,6 +78,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 fun HomeTab() {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
+    val resultBus = LocalResultEventBus.current
     val viewModel = metroViewModel<HomeViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val readingMangaIds = buildSet {
@@ -162,10 +165,19 @@ fun HomeTab() {
             }
 
             if (recentlyRead.isNotEmpty()) {
-                Text(
-                    text = stringResource(MR.strings.home_recently_read),
-                    style = MaterialTheme.typography.titleLarge,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(MR.strings.home_recently_read),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    TextButton(onClick = { resultBus.sendResult(result = TabEvent.History) }) {
+                        Text(stringResource(MR.strings.home_see_all))
+                    }
+                }
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -193,10 +205,19 @@ fun HomeTab() {
             }
 
             if (readingUpdates.isNotEmpty()) {
-                Text(
-                    text = stringResource(MR.strings.home_reading_updates),
-                    style = MaterialTheme.typography.titleLarge,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(MR.strings.home_reading_updates),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    TextButton(onClick = { resultBus.sendResult(result = TabEvent.Updates) }) {
+                        Text(stringResource(MR.strings.home_see_all))
+                    }
+                }
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
