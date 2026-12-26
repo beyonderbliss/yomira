@@ -5,13 +5,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +32,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.navigation3.runtime.result.LocalResultEventBus
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -40,26 +47,53 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import logcat.LogPriority
+import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.MangaRoute
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.history.interactor.GetNextChapters
+import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.domain.updates.interactor.GetUpdates
+import tachiyomi.domain.updates.model.UpdatesWithRelations
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import kotlin.time.Clock
 
 @Composable
 fun HomeTab() {
     val context = LocalContext.current
+    val navigator = LocalNavigator.current
+    val resultBus = LocalResultEventBus.current
     val viewModel = metroViewModel<HomeViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val recentlyRead = state.recentlyRead
+        .filterNot { it.mangaId == state.readingItem?.manga?.id }
+        .take(4)
+    val readingMangaIds = buildSet {
+        state.readingItem?.manga?.id?.let(::add)
+        recentlyRead.forEach { add(it.mangaId) }
+    }
+    val readingUpdates = state.readingUpdates
+        .filterNot { it.mangaId in readingMangaIds }
+        .take(4)
 
     Scaffold { contentPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(contentPadding)
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -126,6 +160,92 @@ fun HomeTab() {
                 }
                 else -> Text(stringResource(MR.strings.home_no_reading))
             }
+
+            if (recentlyRead.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(MR.strings.home_recently_read),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    TextButton(onClick = { resultBus.sendResult(result = TabEvent.History) }) {
+                        Text(stringResource(MR.strings.home_see_all))
+                    }
+                }
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(
+                        items = recentlyRead,
+                        key = { it.mangaId },
+                    ) { item ->
+                        Column(
+                            modifier = Modifier.width(104.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MangaCover.Book(
+                                data = item.coverData,
+                                contentDescription = item.title,
+                                onClick = { navigator.push(MangaRoute(item.mangaId)) },
+                            )
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 2,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (readingUpdates.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(MR.strings.home_reading_updates),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    TextButton(onClick = { resultBus.sendResult(result = TabEvent.Updates) }) {
+                        Text(stringResource(MR.strings.home_see_all))
+                    }
+                }
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(
+                        items = readingUpdates,
+                        key = { it.mangaId },
+                    ) { item ->
+                        Column(
+                            modifier = Modifier.width(112.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MangaCover.Book(
+                                data = item.coverData,
+                                contentDescription = item.mangaTitle,
+                                onClick = { navigator.push(MangaRoute(item.mangaId)) },
+                            )
+                            Text(
+                                text = item.mangaTitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 2,
+                            )
+                            Text(
+                                text = item.chapterName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -154,6 +274,8 @@ fun HomeTab() {
 class HomeViewModel(
     private val getNextChapters: GetNextChapters,
     private val getManga: GetManga,
+    private val getHistory: GetHistory,
+    private val getUpdates: GetUpdates,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(State())
@@ -161,21 +283,42 @@ class HomeViewModel(
 
     private var refreshJob: Job? = null
 
+    init {
+        viewModelScope.launch {
+            getHistory.subscribeRecentlyRead()
+                .catch { logcat(LogPriority.ERROR, it) }
+                .collect { history ->
+                    _state.update { it.copy(recentlyRead = history) }
+                }
+        }
+        viewModelScope.launch {
+            getUpdates.subscribeHomeUpdates(
+                after = Clock.System.now().minus(30, DateTimeUnit.DAY, TimeZone.currentSystemDefault()),
+            )
+                .catch { logcat(LogPriority.ERROR, it) }
+                .collect { updates ->
+                    _state.update { it.copy(readingUpdates = updates) }
+                }
+        }
+    }
+
     fun refresh() {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
-            _state.value = State()
+            _state.update { it.copy(isLoading = true, hasError = false, readingItem = null) }
             try {
                 val chapter = getNextChapters.await(onlyUnread = false).firstOrNull()
                 val manga = chapter?.let { getManga.await(it.mangaId) }
-                _state.value = State(
-                    isLoading = false,
-                    readingItem = if (chapter != null && manga != null) ReadingItem(manga, chapter) else null,
-                )
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        readingItem = if (chapter != null && manga != null) ReadingItem(manga, chapter) else null,
+                    )
+                }
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {
-                _state.value = State(isLoading = false, hasError = true)
+                _state.update { it.copy(isLoading = false, hasError = true) }
             }
         }
     }
@@ -189,5 +332,7 @@ class HomeViewModel(
         val isLoading: Boolean = true,
         val readingItem: ReadingItem? = null,
         val hasError: Boolean = false,
+        val recentlyRead: List<HistoryWithRelations> = emptyList(),
+        val readingUpdates: List<UpdatesWithRelations> = emptyList(),
     )
 }

@@ -30,6 +30,12 @@ class HistoryRepositoryImpl(
             .subscribeToList()
     }
 
+    override fun getRecentlyRead(): Flow<List<HistoryWithRelations>> {
+        return database.historyViewQueries
+            .recentlyRead(HistoryMapper::mapHistoryWithRelations)
+            .subscribeToList()
+    }
+
     override suspend fun getLastHistory(): HistoryWithRelations? {
         return database.historyViewQueries
             .getLatestHistory(HistoryMapper::mapHistoryWithRelations)
