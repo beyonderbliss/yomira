@@ -20,4 +20,6 @@ interface UpdatesRepository {
     ): Flow<List<UpdatesWithRelations>>
 
     fun subscribeWithRead(read: Boolean, after: Instant, limit: Long): Flow<List<UpdatesWithRelations>>
+
+    fun subscribeHomeUpdates(after: Instant, limit: Long): Flow<List<UpdatesWithRelations>>
 }
