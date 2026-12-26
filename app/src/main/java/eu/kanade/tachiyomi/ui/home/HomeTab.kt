@@ -3,8 +3,10 @@ package eu.kanade.tachiyomi.ui.home
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -14,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -29,6 +32,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.coroutines.CancellationException
@@ -41,6 +45,7 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
@@ -79,31 +84,42 @@ fun HomeTab() {
                 state.readingItem != null -> {
                     val item = requireNotNull(state.readingItem)
                     Card {
-                        Column(
+                        Row(
                             modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = item.manga.title,
-                                style = MaterialTheme.typography.titleMedium,
+                            MangaCover.Book(
+                                data = item.manga.asMangaCover(),
+                                modifier = Modifier.width(104.dp),
+                                contentDescription = item.manga.title,
                             )
-                            Text(
-                                text = item.chapter.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Button(
-                                onClick = {
-                                    context.startActivity(
-                                        ReaderActivity.newIntent(
-                                            context,
-                                            item.chapter.mangaId,
-                                            item.chapter.id,
-                                        ),
-                                    )
-                                },
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(stringResource(MR.strings.home_continue))
+                                Text(
+                                    text = item.manga.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    text = item.chapter.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Button(
+                                    onClick = {
+                                        context.startActivity(
+                                            ReaderActivity.newIntent(
+                                                context,
+                                                item.chapter.mangaId,
+                                                item.chapter.id,
+                                            ),
+                                        )
+                                    },
+                                ) {
+                                    Text(stringResource(MR.strings.home_continue))
+                                }
                             }
                         }
                     }
