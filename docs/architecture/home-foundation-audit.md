@@ -310,3 +310,21 @@ The delayed progress path also needs careful treatment:
 - A safe privacy correction must re-check the current incognito decision at the actual persistence boundary and handle pending/in-flight writes; changing only the cached Boolean or cancelling only the delay job would not fully close the race.
 
 No code fix was applied in this audit pass because the exact preference-changing UI path and the desired behavior for a reader session when incognito is enabled mid-session still need confirmation from the complete lifecycle flow.
+
+
+## 20. Incognito control-path audit — 2026-12-26
+
+The follow-up source trace identifies two user-facing controls:
+
+- The global Incognito switch is on the More screen and is wired by MainActivity to `BasePreferences.incognitoMode`.
+- The extension-specific Incognito switch is on Extension Details and is wired through `ExtensionDetailsViewModel.toggleIncognito` to `ToggleIncognito` and `SourcePreferences.incognitoExtensions`.
+
+`GetIncognitoState.subscribe(sourceId)` reacts to both preference sources and extension-package changes. However, ReaderViewModel still resolves the state once through `await(sourceId)` and caches it. ReaderActivity observes only the global preference and finishes when it becomes disabled; it does not observe global activation or extension-specific changes.
+
+The controls are hosted in the main app navigation while Reader runs in a separate Activity. The ordinary single-window route for changing either control while the same ReaderViewModel remains alive was not established. Multi-window and other lifecycle overlaps were not tested. Therefore the finding is **verified stale cached-state limitation; active-session user exposure remains unverified**.
+
+The progress write path confirms why a superficial fix would be unsafe: pending progress may be transferred from a ViewModel-scoped delay into app-scoped persistence under a mutex. History saving also launches app-scoped work. A future fix must define the privacy check at the actual persistence and completion-side-effect boundary; cancelling only the delay job or refreshing the cached Boolean is insufficient.
+
+A recursive tree audit at baseline `f8633ea65a35dbe66a134c20c594d508bddc275c` found no ReaderViewModel/incognito-specific test file. This is not proof that no indirect coverage exists. Focused tests should be added with any eventual code correction.
+
+**Decision:** no reader code was changed. Mid-session activation semantics and the required concurrency guarantee must be defined before selecting a fix. The personalization profile remains local/read-only and must not collect any independent reader activity events.
