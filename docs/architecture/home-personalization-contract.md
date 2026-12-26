@@ -447,3 +447,80 @@ The following must be completed before implementation of persistent feedback/pro
 6. Keep cross-source aggregation and numeric ranking as separate later decisions.
 
 No schema, migration, repository, ViewModel, ranking weights, recommendation UI, or application code is authorized or implemented by this design section.
+
+
+## 12. Explicit feedback state lifecycle — proposed v0.1
+
+### 12.1 State model
+
+Treat the four actions as three independent state dimensions scoped to one exact source entry:
+
+- **Preference stance:** one of Neutral (no active preference), More like this, or Not interested. More like this and Not interested are mutually exclusive; setting either replaces the other.
+- **Already read:** an independent boolean correction. It does not imply a preference stance.
+- **Hidden:** an independent boolean presentation suppression. It does not imply a preference stance.
+
+This prevents contradictory positive and negative preference states while allowing a title to be marked Already read or Hidden independently. For example, a title can be More like this and Already read, or Not interested and Hidden.
+
+### 12.2 State transitions
+
+- Selecting More like this sets the preference stance to More like this.
+- Selecting Not interested sets the preference stance to Not interested.
+- Clearing either preference stance returns it to Neutral; selecting the opposite stance replaces it.
+- Selecting Already read toggles only the Already read state.
+- Selecting Hide toggles only the Hidden state.
+- Undo/clear for one dimension must not reset the other dimensions.
+- A repeated selection of the currently active state is idempotent.
+- Every successful change records a local update timestamp for ordering and support/debugging; timestamps are not preference strength and do not decay a preference automatically.
+- A failed write must return a visible failure/retry outcome. UI must not optimistically claim that the action was saved.
+
+### 12.3 Scope and conflict precedence
+
+All four actions attach to one exact source entry in v0.1. They do not propagate to another extension entry or metadata-provider work identity.
+
+Candidate eligibility applies this precedence:
+
+1. Hidden: suppress from Home recommendation surfaces.
+2. Not interested: exclude from recommendation candidates.
+3. Already read: exclude from unread-discovery candidates, but do not treat as negative taste.
+4. More like this: preserve as an explicit positive reason; it cannot override Hide or Not interested.
+5. Neutral: no explicit preference reason.
+
+If a user changes a state later, the latest successful action for that same dimension is authoritative. There is no accumulating event score, decay, or hidden automatic conflict resolution.
+
+### 12.4 Deletion, library changes, and retention
+
+- Removing a title from the Library is not the same as deleting its source entry and must not clear explicit feedback.
+- Clearing/rebuilding the derived profile never deletes feedback.
+- Deleting all Yomira feedback is a separate user-controlled operation.
+- Source-entry cleanup is unresolved: Mihon can remove non-library source rows during normal cleanup. The future implementation must choose between preserving an orphaned feedback record with a stable source-entry identity or explicitly deleting it under a clearly disclosed cleanup policy. A cascading foreign key must not silently decide this product behavior.
+- Uninstalling an extension must not be treated as a user request to clear feedback.
+- Feedback remains local. It is not automatically uploaded or included in Mihon's existing backup/export payload.
+
+### 12.5 Backup and restore policy
+
+For the first persistent-feedback implementation:
+
+- Do not silently add Yomira feedback to an existing Mihon backup format.
+- Do not upload feedback to a cloud account or third-party tracker.
+- Preserve local feedback across ordinary app updates and database migrations.
+- A dedicated user-initiated export/import can be designed later, with an explicit privacy warning and conflict policy. It is not required for the first local prototype.
+- Until a dedicated export exists, document that reinstalling or clearing app data may remove local Yomira feedback. Do not imply that Mihon backup restores it.
+
+### 12.6 Required state-machine tests
+
+Before persistent feedback ships, cover at least:
+
+- Neutral → More like this → Neutral.
+- Neutral → Not interested → Neutral.
+- More like this → Not interested and the reverse.
+- Each preference stance combined independently with Already read and Hidden.
+- Undoing one dimension preserves the other two.
+- Repeating an active action is idempotent.
+- Hidden and Not interested eligibility precedence over More like this.
+- Already read excludes only the unread-discovery candidate path.
+- Library removal does not clear feedback.
+- Source-entry cleanup follows the explicitly selected retention policy.
+- Incognito active at the action boundary rejects feedback persistence.
+- Storage failure is surfaced and never shown as a successful save.
+
+No concrete SQL table, primary key, foreign-key behavior, migration, or backup format is selected by this conceptual state model.
