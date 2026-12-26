@@ -292,3 +292,21 @@ Further source inspection refined the initial audit:
 - No focused ReaderViewModel/incognito tests were found in the repository tree inspected at this baseline. This does not prove there are no broader tests elsewhere; it means the current repository search did not surface focused coverage.
 
 The personalization contract was updated accordingly. No reader code was changed in this audit pass; the next safe step is to trace the incognito UI/lifecycle path and inspect the pending progress-write race before deciding on a narrowly scoped fix and tests.
+
+### 19.1 ReaderActivity lifecycle cross-check
+
+The ReaderActivity source adds an important qualification:
+- It observes only the global `BasePreferences.incognitoMode` flow.
+- When that global setting changes to disabled, the activity finishes.
+- It does not finish when the global setting changes from disabled to enabled.
+- It does not observe the per-extension incognito preference set.
+
+Thus, the stale cached `ReaderViewModel.incognitoMode` concern is not merely theoretical at the state-model level, but this audit has not yet established a normal in-app route that changes either setting while the reader is still active. The correct status is **verified stale-state design limitation; active-session user path not yet established**.
+
+The delayed progress path also needs careful treatment:
+- `updateChapterProgress` may schedule a delayed save in `viewModelScope`.
+- `saveChapterProgress` moves the pending chapter to `writeChapterProgress`.
+- `writeChapterProgress` launches persistence work in the longer-lived app scope and serializes it with a mutex.
+- A safe privacy correction must re-check the current incognito decision at the actual persistence boundary and handle pending/in-flight writes; changing only the cached Boolean or cancelling only the delay job would not fully close the race.
+
+No code fix was applied in this audit pass because the exact preference-changing UI path and the desired behavior for a reader session when incognito is enabled mid-session still need confirmation from the complete lifecycle flow.
