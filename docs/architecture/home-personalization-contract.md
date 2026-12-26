@@ -96,9 +96,25 @@ The history repository itself is a generic persistence layer and does not indepe
 
 **Verified boundary:** the normal reader path suppresses the above writes while its resolved incognito state is active. This audit does not claim that every possible manual/library action or every future data-ingestion path is automatically covered. Any new personalization event source must carry an explicit privacy decision and must not bypass the reader's incognito boundary.
 
-**Design invariant:** never add a second event collector that records page views, sessions, or chapter activity independently of the existing reader privacy guard. Do not reconstruct incognito activity from network/source logs.
+**Important lifecycle finding:** `ReaderViewModel.init()` calls `getIncognitoState.await(manga.source)` once and stores the result in a plain `incognitoMode` Boolean. `GetIncognitoState` also exposes a reactive `subscribe(sourceId)` flow that combines global incognito preference, per-extension incognito preferences, and extension-package state, but the inspected ReaderViewModel does not collect that flow. Therefore, if the relevant incognito setting changes while a ReaderViewModel remains alive, its cached Boolean can become stale. This is a verified implementation limitation; whether a user-facing route can change the setting during an active reader session still needs a UI/lifecycle review.
 
-### 2.5 Current Home behavior
+**Privacy invariant:** a future fix should make the Reader's privacy decision reactive or otherwise guarantee that changes take effect before any subsequent progress/history/tracker write. When incognito becomes active, pending delayed progress writes must also be reviewed; merely changing the Boolean is insufficient if a previously scheduled write can still execute. Do not add a second event collector that records page views, sessions, or chapter activity independently of the existing reader privacy guard. Do not reconstruct incognito activity from network/source logs.
+
+### 2.5 Tracker data and score provenance
+
+Sources:
+- `data/src/main/sqldelight/tachiyomi/data/manga_track.sq`
+- `domain/src/main/java/tachiyomi/domain/track/model/Track.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/data/track/BaseTracker.kt`
+- `app/src/main/java/eu/kanade/tachiyomi/ui/manga/track/TrackInfoDialog.kt`
+
+The existing tracker record stores a numeric `score` per manga/tracker, alongside remote list status and chapter progress. The tracking UI allows the user to select a score and calls `Tracker.setRemoteScore`, which writes the selected value to the remote service and upserts the returned track locally. However, tracker binding and refresh paths also copy personal fields—including score—from the remote tracker record into the local track. The persisted score has no provenance field distinguishing a score deliberately entered in Yomira from one synchronized from the external account.
+
+**Interpretation:** tracker score is mixed-origin data. It may reflect a user rating on an external service, but Yomira cannot reliably establish its origin or freshness from the local schema alone. It must not be treated as a verified explicit preference signal in the first personalization version. Tracker status and chapter progress are likewise external list state, not a reliable substitute for Yomira's own preference feedback.
+
+A future integration may reconsider tracker scores only if it introduces clear provenance/consent semantics and handles remote synchronization, deletion, and conflicting updates explicitly.
+
+### 2.6 Current Home behavior
 
 Source: `app/src/main/java/eu/kanade/tachiyomi/ui/home/HomeTab.kt`
 
@@ -109,7 +125,7 @@ The current Home foundation reads:
 
 These are display/read paths. They do not constitute a user preference profile or recommendation engine. Existing sections must remain independently usable and must not wait for a personalization result.
 
-### 2.6 Metadata and identity readiness
+### 2.7 Metadata and identity readiness
 
 The manga row stores source-provided descriptive metadata, including genres, authors, artists, alternative titles, and descriptions. The repository currently has no dedicated Yomira-owned canonical work identity or cross-source source-mapping table in the inspected schema.
 
