@@ -29,8 +29,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import logcat.LogPriority
@@ -103,9 +103,14 @@ class ExtensionDetailsViewModel(
             }
     }
 
-    private fun subscribeToHealth(extension: Extension.Loaded): Flow<Map<Long, List<SourceHealthAssessment>>> = flow {
+    private fun subscribeToHealth(
+        extension: Extension.Loaded,
+    ): Flow<Map<Long, List<SourceHealthAssessment>>> = flow {
         val sourceIds = extension.sources.map { it.id }.toSet()
-        emit(sourceHealthEvaluator.assess().filter { it.sourceId in sourceIds }.groupBy { it.sourceId })
+        val assessments = sourceHealthEvaluator.assess()
+            .filter { it.sourceId in sourceIds }
+            .groupBy { it.sourceId }
+        emit(assessments)
     }.catch { throwable ->
         logcat(LogPriority.ERROR, throwable)
         emit(emptyMap())
