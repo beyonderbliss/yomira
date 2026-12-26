@@ -205,8 +205,19 @@ The first visual enhancement is implemented on `feature/home-continue-reading-po
 
 **Validation:** the branch diff and reused cover API were source-inspected after editing. A local Gradle run was not available in this session; public PR validation is pending. The 2026-12-26 device smoke test in §11 validates the pre-existing Continue Reading behavior, not this newly changed cover presentation. The visual change still needs CI and device confirmation.
 
-## 13. Next Home development direction
+## 13. Recently Read — feature branch
 
-After the cover enhancement passes validation, continue with a small local-first section using data already owned by Mihon, such as a compact Recently Read context. Reuse existing history/read-state flows rather than creating a second reading-history store or expanding the History screen into a timeline.
+A compact local-first Recently Read section is implemented on `feature/home-recently-read`:
 
-Do not add recommendation ranking, external metadata, Source Health integration, Trending/Hidden Gems, VPN automation, or Home-owned prefetch in this next slice. Those remain later phases governed by the Home plan and their respective contracts.
+- Reuses the existing `HistoryWithRelations` model, mapper, and `historyView` data; no second history store or schema migration is introduced.
+- Adds a dedicated `recentlyRead` SQLDelight query with a five-row limit, selecting the latest read chapter per manga and ordering by `readAt` descending. The existing full History query and History screen behavior are unchanged.
+- Home displays at most four entries in a horizontal row and excludes the manga already shown in Continue Reading to avoid duplicating the same title.
+- Selecting a cover opens the existing manga detail route. The section is hidden when there are no eligible entries.
+- Adds the section label to base resources and Indonesian translation.
+- Does not add recommendation ranking, external metadata, Source Health integration, Trending/Hidden Gems, VPN automation, or Home-owned prefetch.
+
+**Validation boundary:** source and query changes are recorded on the feature branch. CI and Android device validation are pending; do not treat this implementation as validated until the PR checks and device smoke test complete.
+
+## 14. Next Home development direction
+
+After Recently Read is validated on CI and Android, refine the Home visual hierarchy and spacing based on the device result before adding another data-backed section. Keep recommendation ranking, external metadata, Source Health integration, Trending/Hidden Gems, VPN automation, and Home-owned prefetch out of scope until their contracts and resource behavior are separately reviewed.
