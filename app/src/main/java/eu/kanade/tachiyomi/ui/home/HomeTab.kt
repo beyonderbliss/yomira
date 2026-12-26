@@ -78,13 +78,13 @@ fun HomeTab() {
     val resultBus = LocalResultEventBus.current
     val viewModel = metroViewModel<HomeViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val readingMangaIds = buildSet {
-        state.readingItem?.manga?.id?.let(::add)
-        state.recentlyRead.take(4).forEach { add(it.mangaId) }
-    }
     val recentlyRead = state.recentlyRead
         .filterNot { it.mangaId == state.readingItem?.manga?.id }
         .take(4)
+    val readingMangaIds = buildSet {
+        state.readingItem?.manga?.id?.let(::add)
+        recentlyRead.forEach { add(it.mangaId) }
+    }
     val readingUpdates = state.readingUpdates
         .filterNot { it.mangaId in readingMangaIds }
         .take(4)
