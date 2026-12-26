@@ -55,23 +55,31 @@ class SourceObservationService(
             null
         }
 
-        val event = SourceHealthEvent(
-            eventId = newId(),
-            correlationId = correlationId,
-            sourceId = sourceId,
-            extensionId = extensionId,
-            operation = operation,
-            occurredAtEpochMs = System.currentTimeMillis(),
-            durationMs = durationMs,
-            outcome = outcome,
-            failureClass = failureClass,
-            httpStatusCode = httpStatusCode,
-            exceptionType = exceptionType,
-            networkContext = networkContext,
-            cacheContext = cacheContext,
-            attemptNumber = attemptNumber,
-            origin = origin,
-        )
+        // Event validation is diagnostic work too. Invalid optional observation
+        // data must not escape into and fail the source/reader operation.
+        val event = try {
+            SourceHealthEvent(
+                eventId = newId(),
+                correlationId = correlationId,
+                sourceId = sourceId,
+                extensionId = extensionId,
+                operation = operation,
+                occurredAtEpochMs = System.currentTimeMillis(),
+                durationMs = durationMs,
+                outcome = outcome,
+                failureClass = failureClass,
+                httpStatusCode = httpStatusCode,
+                exceptionType = exceptionType,
+                networkContext = networkContext,
+                cacheContext = cacheContext,
+                attemptNumber = attemptNumber,
+                origin = origin,
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return
+        }
 
         persistSafely(event)
     }
@@ -105,6 +113,8 @@ class SourceObservationService(
 
     private fun captureNetworkContext() = try {
         networkContextProvider.snapshot()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (_: Exception) {
         null
     }
