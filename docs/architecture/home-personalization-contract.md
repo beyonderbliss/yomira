@@ -215,11 +215,14 @@ This audit/design slice does not implement:
 
 ## 6. Remaining verification before implementation
 
-1. Review the exact reader incognito transitions and any edge case where the user can change incognito state while a chapter is already open.
-2. Inspect tracker score semantics and whether any score is explicitly user-entered versus provider-synchronized before considering it a preference signal.
-3. Review existing repository tests for incognito progress/history suppression and add focused coverage if the current behavior lacks it.
-4. Define the future explicit-feedback interaction semantics before creating its storage model.
-5. Revisit the Home plan's proposed Manga Identity layer and define its source mapping/provenance contract before cross-source recommendations.
+1. **Incognito active-session exposure — partially verified.** The global switch exists on More and the source/extension-specific switch exists on Extension Details. Both write preferences observed by `GetIncognitoState.subscribe`. However, the inspected navigation/lifecycle does not establish a normal single-window path for changing either setting while the separate ReaderActivity remains alive. Multi-window or other lifecycle overlap has not been tested. Do not describe this as a reproduced privacy leak.
+2. **Persistence-boundary behavior — still requires a design decision.** A delayed page-progress save is moved to an application-scoped coroutine and can outlive the ReaderViewModel's delay job. A future fix must re-check the effective privacy state immediately before persistence and before completion side effects such as tracker progress updates. A reactive UI-state update alone is not sufficient. The exact concurrency guarantee when a preference changes at the same instant as a database write remains to be specified.
+3. **Focused privacy tests — absent in the inspected test tree.** The recursive repository tree contains no ReaderViewModel or incognito-specific test file. This is a bounded tree audit, not a claim that no indirect coverage exists. Any code fix should add focused tests for global and extension-specific transitions, delayed pending progress, app-scoped writes, history, and tracker side effects.
+4. **Tracker score provenance — completed.** The UI can set scores, but tracker binding/refresh also synchronizes remote scores and the local schema stores no origin. Tracker score remains excluded from v0.1.
+5. **Explicit feedback — product/model work remains.** No dedicated Yomira-local explicit preference model was found in the inspected schema. Define the meaning and lifecycle of controls such as “More like this”, “Not interested”, and “Hide” before adding storage.
+6. **Manga Identity — architecture work remains.** The Home plan proposes an identity layer, but no canonical cross-source mapping is implemented. Define source mapping, provenance, confidence, and ambiguous-match confirmation before cross-source recommendations.
+
+No reader code change is authorized by this audit alone. The immediate safe output is to preserve the verified UI/control paths and the still-unverified active-session exposure as separate facts.
 
 ## 7. Source references
 
@@ -237,3 +240,20 @@ This audit/design slice does not implement:
 - `app/src/main/java/eu/kanade/tachiyomi/ui/home/HomeTab.kt`
 - `docs/product/yomira-home-experience-plan.md`
 - `docs/product/yomira-product-context-and-roadmap.md`
+
+
+## 8. Incognito control-path audit — 2026-12-26
+
+The control paths are now identified in source:
+
+- **Global control:** `app/src/main/java/eu/kanade/presentation/more/MoreScreen.kt` exposes the Incognito switch. `MainActivity` wires the preference and resets global incognito to disabled on app relaunch. When global incognito is disabled, MainActivity pops source-related routes; ReaderActivity also finishes.
+- **Extension-specific control:** `app/src/main/java/eu/kanade/presentation/browse/ExtensionDetailsScreen.kt` exposes an Incognito switch for an installed extension. `ExtensionDetailsViewModel.toggleIncognito` calls `ToggleIncognito.await`, which updates `SourcePreferences.incognitoExtensions`.
+- **Reactive source:** `GetIncognitoState.subscribe(sourceId)` combines the global preference, extension-specific package set, and extension-package state. The Extension Details screen itself observes the extension-specific preference and reflects the switch state.
+
+**Exposure qualification:** these controls are hosted by the main app navigation, while the reader is a separate `ReaderActivity`. The ordinary single-window navigation path that would let a user change these controls while the same ReaderViewModel remains alive was not established in this inspection. Android multi-window, process/lifecycle edge cases, and external activity transitions were not exercised. The correct finding remains: stale cached state is verified in implementation; a user-reachable active-reader transition is not yet verified.
+
+**Write-path finding:** page progress can be delayed in `viewModelScope`, then handed to `appScope` for persistence under a mutex. `saveHistory()` also launches app-scoped work and calls `saveChapterProgress()`. Because these operations can outlive the reader UI coroutine, cancelling the delay job or updating only the cached Boolean is not a sufficient privacy boundary. A future fix must define and test the check at the actual persistence/side-effect boundary.
+
+**Test inventory:** the recursive tree at baseline `f8633ea65a35dbe66a134c20c594d508bddc275c` contains no ReaderViewModel/incognito-specific test file. Existing tests cover unrelated backup, download, migration, utility, and domain behavior. This does not rule out indirect coverage; it establishes that focused privacy coverage was not found.
+
+No application code was changed. The next implementation decision is whether Yomira intends mid-session Incognito activation to take effect immediately even in multi-window/lifecycle overlap. Until that behavior is specified, a speculative ReaderActivity/ReaderViewModel change could introduce regressions without closing a proven user path.
