@@ -257,3 +257,70 @@ The control paths are now identified in source:
 **Test inventory:** the recursive tree at baseline `f8633ea65a35dbe66a134c20c594d508bddc275c` contains no ReaderViewModel/incognito-specific test file. Existing tests cover unrelated backup, download, migration, utility, and domain behavior. This does not rule out indirect coverage; it establishes that focused privacy coverage was not found.
 
 No application code was changed. The next implementation decision is whether Yomira intends mid-session Incognito activation to take effect immediately even in multi-window/lifecycle overlap. Until that behavior is specified, a speculative ReaderActivity/ReaderViewModel change could introduce regressions without closing a proven user path.
+
+
+## 9. Proposed explicit-feedback semantics — v0.1
+
+The Home plan names four user corrections. They must remain semantically distinct rather than being collapsed into one rating:
+
+| Action | Meaning | Personalization effect | Must not mean |
+|---|---|---|---|
+| **More like this** | The user explicitly wants more works resembling this item | Positive explicit evidence for this work and, only when reliable metadata/identity exists, its verified content attributes | A blanket endorsement of every title from the same source or creator |
+| **Not interested** | The user does not want this specific work recommended | Negative explicit evidence for this work; do not generalize to genres/tags without a separate user action | Proof that the user dislikes its genre, author, or all similar works |
+| **Already read** | The user says this work is already read, regardless of whether local chapter state is complete | Recommendation eligibility/status correction; exclude or deprioritize as already read according to the surface | A like, dislike, or quality rating |
+| **Hide** | The user does not want this work shown in Home recommendation surfaces | Reversible presentation suppression for the work | A negative taste signal or deletion from Library/history |
+
+Additional rules:
+
+- Feedback is explicit user input and must be stored separately from inferred behavioral observations.
+- Each action must be reversible or clearable. A later explicit correction replaces the active state for the same action/scope; the system must not accumulate contradictory active states.
+- Feedback attaches to the exact source-specific manga entry or a separately verified internal work identity. It must not silently propagate across source entries without a confirmed identity mapping.
+- Already read is not inferred from a single local chapter flag when source coverage may be incomplete; distinguish the user's explicit assertion from local progress.
+- Hide affects recommendation presentation only. It must not remove a library item, delete reading history, or block direct search/open actions.
+- No numeric weight or cross-attribute propagation rule is approved here. The ranking contract must explain the active feedback reason in plain language.
+- Incognito exclusion applies to feedback capture as well as passive reading observations in v0.1. Do not persist recommendation-feedback events while the effective global or source-specific Incognito state is active.
+- The eventual storage model must support source/scope, action, timestamp, reversible active state, and a clear/rebuild path. This section does not approve a schema or migration.
+
+## 10. Proposed Manga Identity mapping contract — v0.1
+
+The Home plan's internal identity layer is a prerequisite for cross-source recommendations, not a prerequisite for a source-local personalization prototype.
+
+### 10.1 Identity layers
+
+Keep these concepts separate:
+
+1. **Source entry:** one extension's manga row, currently identified locally by manga.id and the source-specific (source_id, remote_url) uniqueness pair.
+2. **Yomira work identity:** a future Yomira-owned ID representing a work across source entries.
+3. **External metadata identity:** an ID assigned by a metadata provider. It is evidence or a provider mapping, not automatically proof that all source entries match.
+
+### 10.2 Mapping requirements
+
+A future mapping record should be able to preserve:
+
+- The Yomira work ID and the exact source-entry reference.
+- Provider namespace and external provider ID, where present.
+- Match method/evidence, provenance, confidence, and when the match was established.
+- Mapping state, at minimum distinguishing proposed, confirmed, rejected, and superseded mappings.
+- User confirmation for ambiguous matches and a correction/unlink path when a mapping is wrong.
+
+Only confirmed mappings may be used to aggregate taste, transfer explicit feedback, deduplicate recommendations, or claim that two extension results represent the same work. A deterministic provider ID may support a high-confidence proposal, but it must not erase conflicting evidence or bypass the correction path.
+
+### 10.3 Matching and lifecycle rules
+
+- Title-string equality, transliteration similarity, shared author text, or a matching cover alone is insufficient for silent cross-source merging.
+- Keep source-entry identity intact even after it is mapped to a Yomira work. A work mapping must not replace source-specific URLs, chapters, or extension ownership.
+- If one source entry is found to map to conflicting works, stop aggregation and surface the conflict for resolution; do not choose whichever match was most recently fetched.
+- Removing an extension or source entry must not silently erase the work identity or user feedback. Define orphaned mapping behavior before implementation.
+- Support split/unlink correction so a false merge can be reversed without deleting the user's Mihon library or history.
+- Availability remains attached to a source entry and operation evidence. A canonical work identity does not imply that every mapped source is currently readable.
+- No confidence threshold, automatic merge policy, provider list, or schema is approved by this document.
+
+### 10.4 Safe implementation sequence
+
+1. Keep v0.1 profile evidence attached to the existing source-specific manga row.
+2. Define explicit feedback semantics and local lifecycle before adding feedback storage.
+3. Select metadata providers only after reviewing availability, terms, and maintenance cost.
+4. Design the mapping schema and correction UX with representative ambiguous/duplicate cases.
+5. Add cross-source aggregation only after confirmed mapping behavior has focused tests.
+
+This keeps the initial personalization work useful without pretending Yomira already knows which entries across extensions are the same work.
