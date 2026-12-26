@@ -279,3 +279,16 @@ Design status:
 - Remaining checks include incognito transition edge cases, tracker score provenance, and focused tests for the reader privacy boundary.
 
 The audit and contract are source-inspection evidence only. No application build, GitHub Actions run, or Android device test was required or triggered for this documentation-only change.
+
+## 19. Incognito lifecycle and tracker score provenance — 2026-12-26
+
+Further source inspection refined the initial audit:
+
+- `GetIncognitoState` exposes both `await(sourceId)` and a reactive `subscribe(sourceId)` flow. The flow combines global incognito mode, per-extension incognito preferences, and extension-package state.
+- `ReaderViewModel.init()` currently calls `await(manga.source)` once and stores the result in a plain Boolean. The inspected ReaderViewModel does not collect the reactive flow. If the relevant setting changes while the ViewModel remains alive, the cached privacy decision can become stale.
+- The actual user-facing path for changing global/per-extension incognito while a reader session remains active has not yet been traced. This is a verified implementation limitation with an unverified UI/lifecycle exposure path, not a claim that a privacy leak has been reproduced.
+- A future correction must also account for pending delayed progress writes: updating the Boolean alone may not cancel a write already scheduled before incognito was enabled.
+- Existing tracker score UI permits a user-selected score, but tracker bind/refresh operations also copy score values from remote tracker records into local storage. The `manga_track.score` schema has no origin/provenance field. Therefore tracker score is mixed-origin and is excluded from the first personalization contract.
+- No focused ReaderViewModel/incognito tests were found in the repository tree inspected at this baseline. This does not prove there are no broader tests elsewhere; it means the current repository search did not surface focused coverage.
+
+The personalization contract was updated accordingly. No reader code was changed in this audit pass; the next safe step is to trace the incognito UI/lifecycle path and inspect the pending progress-write race before deciding on a narrowly scoped fix and tests.
