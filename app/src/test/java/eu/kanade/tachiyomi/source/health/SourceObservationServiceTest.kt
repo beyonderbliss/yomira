@@ -38,8 +38,10 @@ class SourceObservationServiceTest {
     fun `network context cancellation is preserved`() {
         val service = SourceObservationService(
             repository = FakeRepository(),
-            networkContextProvider = NetworkContextProvider {
-                throw CancellationException("cancelled")
+            networkContextProvider = object : NetworkContextProvider {
+                override fun snapshot(): NetworkContextSnapshot {
+                    throw CancellationException("cancelled")
+                }
             },
         )
 
@@ -90,8 +92,8 @@ class SourceObservationServiceTest {
 
     private fun service(repository: FakeRepository) = SourceObservationService(
         repository = repository,
-        networkContextProvider = NetworkContextProvider {
-            NetworkContextSnapshot(
+        networkContextProvider = object : NetworkContextProvider {
+            override fun snapshot() = NetworkContextSnapshot(
                 transport = NetworkTransport.WIFI,
                 isVpnActive = false,
                 isValidated = true,
