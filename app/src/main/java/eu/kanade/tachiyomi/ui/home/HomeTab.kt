@@ -1,12 +1,17 @@
 package eu.kanade.tachiyomi.ui.home
 
 import androidx.activity.compose.ReportDrawnWhen
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,12 +45,20 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import logcat.LogPriority
+import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.MangaRoute
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.history.interactor.GetNextChapters
+import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
@@ -53,13 +66,18 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Composable
 fun HomeTab() {
     val context = LocalContext.current
+    val navigator = LocalNavigator.current
     val viewModel = metroViewModel<HomeViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val recentlyRead = state.recentlyRead
+        .filterNot { it.mangaId == state.readingItem?.manga?.id }
+        .take(4)
 
     Scaffold { contentPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(contentPadding)
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -126,6 +144,39 @@ fun HomeTab() {
                 }
                 else -> Text(stringResource(MR.strings.home_no_reading))
             }
+
+            if (recentlyRead.isNotEmpty()) {
+                Text(
+                    text = stringResource(MR.strings.home_recently_read),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(
+                        items = recentlyRead,
+                        key = { it.mangaId },
+                    ) { item ->
+                        Column(
+                            modifier = Modifier.width(104.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MangaCover.Book(
+                                data = item.coverData,
+                                modifier = Modifier.clickable {
+                                    navigator.push(MangaRoute(item.mangaId))
+                                },
+                                contentDescription = item.title,
+                            )
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 2,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -154,6 +205,7 @@ fun HomeTab() {
 class HomeViewModel(
     private val getNextChapters: GetNextChapters,
     private val getManga: GetManga,
+    private val getHistory: GetHistory,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(State())
@@ -161,21 +213,33 @@ class HomeViewModel(
 
     private var refreshJob: Job? = null
 
+    init {
+        viewModelScope.launch {
+            getHistory.subscribeRecentlyRead()
+                .catch { logcat(LogPriority.ERROR, it) }
+                .collect { history ->
+                    _state.update { it.copy(recentlyRead = history) }
+                }
+        }
+    }
+
     fun refresh() {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
-            _state.value = State()
+            _state.update { it.copy(isLoading = true, hasError = false, readingItem = null) }
             try {
                 val chapter = getNextChapters.await(onlyUnread = false).firstOrNull()
                 val manga = chapter?.let { getManga.await(it.mangaId) }
-                _state.value = State(
-                    isLoading = false,
-                    readingItem = if (chapter != null && manga != null) ReadingItem(manga, chapter) else null,
-                )
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        readingItem = if (chapter != null && manga != null) ReadingItem(manga, chapter) else null,
+                    )
+                }
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {
-                _state.value = State(isLoading = false, hasError = true)
+                _state.update { it.copy(isLoading = false, hasError = true) }
             }
         }
     }
@@ -189,5 +253,6 @@ class HomeViewModel(
         val isLoading: Boolean = true,
         val readingItem: ReadingItem? = null,
         val hasError: Boolean = false,
+        val recentlyRead: List<HistoryWithRelations> = emptyList(),
     )
 }
