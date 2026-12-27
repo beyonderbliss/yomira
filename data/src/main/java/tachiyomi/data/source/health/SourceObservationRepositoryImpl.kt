@@ -57,6 +57,17 @@ class SourceObservationRepositoryImpl(
             .awaitAsList()
     }
 
+    override suspend fun getRecentForSources(sourceIds: List<Long>, limit: Long): List<SourceHealthEvent> {
+        require(sourceIds.isNotEmpty()) { "sourceIds must not be empty" }
+        require(limit in 1..MAX_READ_LIMIT) {
+            "limit must be between 1 and $MAX_READ_LIMIT"
+        }
+
+        return database.source_health_eventQueries
+            .getRecentEventsForSources(sourceIds, limit, SourceHealthEventMapper::map)
+            .awaitAsList()
+    }
+
     override suspend fun prune(nowEpochMs: Long) {
         val cutoffEpochMs = (nowEpochMs - RETENTION_AGE_MS).coerceAtLeast(0L)
         database.source_health_eventQueries.deleteOlderThan(cutoffEpochMs)
