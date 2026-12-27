@@ -106,3 +106,6 @@ The final review also added the notification-triggered global Incognito reset to
 
 
 The first final-review Build & Test attempt on `621e863` (run [#52097160925](https://github.com/beyonderbliss/yomira/actions/runs/52097160925)) stopped at `spotlessCheck` because the new fake repository method in `SourceHealthEvaluatorTest.kt` needed multiline formatting. The exact formatting correction is committed as `c5191f9`. Unit tests and SQLDelight migration verification were skipped by the workflow after the formatting failure. A fresh run on the corrected head is required.
+
+
+The corrected run `#52097416422` passed Spotless and the new source-scoped repository test, then exposed one additional compile error: `SourceObservationServiceTest.FakeRepository` had not implemented the new repository method. That test fake is now updated in commit `57712de`. The run's unit-test task failed before SQLDelight migration verification; a fresh run on the latest head is required.
