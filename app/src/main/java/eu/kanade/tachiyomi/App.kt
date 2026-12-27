@@ -45,6 +45,7 @@ import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
+import eu.kanade.tachiyomi.source.health.SourceObservationService
 import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegate
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.WebViewUtil
@@ -56,6 +57,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import logcat.AndroidLogcatLogger
 import logcat.LogPriority
 import logcat.LogcatLogger
@@ -71,6 +73,7 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.source.service.IncognitoWriteCoordinator
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.widget.WidgetManager
@@ -90,6 +93,8 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     @Inject private lateinit var basePreferences: BasePreferences
 
+    @Inject private lateinit var incognitoWriteCoordinator: IncognitoWriteCoordinator
+
     @Inject private lateinit var privacyPreferences: PrivacyPreferences
 
     @Inject private lateinit var networkPreferences: NetworkPreferences
@@ -100,6 +105,8 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     @Inject private lateinit var coverCache: Lazy<CoverCache>
 
     @Inject private lateinit var networkHelper: Lazy<NetworkHelper>
+
+    @Inject private lateinit var sourceObservationService: SourceObservationService
 
     @Inject private lateinit var sourceManager: Lazy<SourceManager>
 
@@ -133,6 +140,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
         Injekt = InjektScope(MetroInjektRegistrar(application = this, graphProvider = this))
         graph.inject(this)
+
+        // Prune old local source-health events off the main thread.
+        scope.launch(Dispatchers.IO) { sourceObservationService.initialize() }
 
         TelemetryConfig.init(applicationContext)
 
@@ -300,7 +310,18 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         private var registered = false
 
         override fun onReceive(context: Context, intent: Intent) {
-            basePreferences.incognitoMode.set(false)
+            val pendingResult = goAsync()
+            scope.launch {
+                try {
+                    incognitoWriteCoordinator.withLock {
+                        basePreferences.incognitoMode.set(false)
+                    }
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Failed to disable Incognito Mode from notification" }
+                } finally {
+                    pendingResult.finish()
+                }
+            }
         }
 
         fun register() {

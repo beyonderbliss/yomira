@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.loader
 
 import eu.kanade.domain.chapter.model.toSChapter
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
@@ -19,8 +20,21 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.data.cache.ChapterCache
+import mihon.data.cache.ImageResponseReadException
+import tachiyomi.domain.source.health.CacheContext
+import tachiyomi.domain.source.health.ObservationOrigin
+import tachiyomi.domain.source.health.SourceFailureClass
+import tachiyomi.domain.source.health.SourceObservation
+import tachiyomi.domain.source.health.SourceOperation
+import tachiyomi.domain.source.health.SourceOperationOutcome
 import java.io.FileNotFoundException
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Loader used to load chapters from an online source.
@@ -29,6 +43,7 @@ internal class HttpPageLoader(
     private val chapter: ReaderChapter,
     private val source: HttpSource,
     private val chapterCache: ChapterCache,
+    private val sourceObservation: SourceObservation,
     private val appScope: CoroutineScope,
     private val canLoadAhead: () -> Boolean,
     private val isBeingRead: () -> Boolean,
@@ -38,6 +53,8 @@ internal class HttpPageLoader(
     private val chunkProcessLock = Any()
     private var chunkProcessJob: Job? = null
     private val downloadJobs = ConcurrentHashMap<Int, Job>()
+    private val pageAttempts = ConcurrentHashMap<Int, AtomicInteger>()
+    private val pageCorrelations = ConcurrentHashMap<Int, String>()
 
     /** The page being read, which downloads are planned around. */
     @Volatile
@@ -50,8 +67,48 @@ internal class HttpPageLoader(
      * otherwise fallbacks to network.
      */
     override suspend fun getPages(): List<ReaderPage> {
-        val pages = chapterCache.getPageList(chapter.chapter)
-            ?: source.getPageList(chapter.chapter.toSChapter())
+        val correlationId = UUID.randomUUID().toString()
+        val cachedPages = chapterCache.getPageList(chapter.chapter, correlationId)
+        val pages = if (cachedPages != null) {
+            sourceObservation.observe(
+                operation = SourceOperation.PAGE_LIST,
+                outcome = SourceOperationOutcome.SUCCESS,
+                origin = ObservationOrigin.CACHE,
+                sourceId = source.id,
+                correlationId = correlationId,
+                cacheContext = CacheContext(used = true, cacheHit = true),
+            )
+            cachedPages
+        } else {
+            val startedAt = System.currentTimeMillis()
+            try {
+                source.getPageList(chapter.chapter.toSChapter()).also {
+                    sourceObservation.observe(
+                        operation = SourceOperation.PAGE_LIST,
+                        outcome = SourceOperationOutcome.SUCCESS,
+                        origin = ObservationOrigin.NETWORK,
+                        sourceId = source.id,
+                        correlationId = correlationId,
+                        durationMs = System.currentTimeMillis() - startedAt,
+                    )
+                }
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                sourceObservation.observe(
+                    operation = SourceOperation.PAGE_LIST,
+                    outcome = SourceOperationOutcome.FAILURE,
+                    origin = ObservationOrigin.NETWORK,
+                    sourceId = source.id,
+                    correlationId = correlationId,
+                    durationMs = System.currentTimeMillis() - startedAt,
+                    failureClass = e.toSourceFailureClass(),
+                    httpStatusCode = (e as? HttpException)?.code,
+                    exceptionType = e.javaClass.simpleName,
+                )
+                throw e
+            }
+        }
+
         return pages.mapIndexed { index, page ->
             // Don't trust sources and use our own indexing
             ReaderPage(index, page.url, page.imageUrl, page.musicKey)
@@ -266,24 +323,100 @@ internal class HttpPageLoader(
      * @param page the page whose source image has to be downloaded.
      */
     private suspend fun internalLoadPage(page: ReaderPage, force: Boolean = false) {
+        val correlationId = pageCorrelations.computeIfAbsent(page.index) { UUID.randomUUID().toString() }
+        val attemptNumber = pageAttempts.computeIfAbsent(page.index) { AtomicInteger() }.incrementAndGet()
         try {
             if (page.imageUrl.isNullOrEmpty()) {
                 page.status = Page.State.LoadPage
-                page.imageUrl = source.getImageUrl(page)
+                val startedAt = System.currentTimeMillis()
+                try {
+                    page.imageUrl = source.getImageUrl(page)
+                    sourceObservation.observe(
+                        operation = SourceOperation.IMAGE_URL,
+                        outcome = SourceOperationOutcome.SUCCESS,
+                        origin = ObservationOrigin.NETWORK,
+                        sourceId = source.id,
+                        correlationId = correlationId,
+                        durationMs = System.currentTimeMillis() - startedAt,
+                        attemptNumber = attemptNumber,
+                    )
+                } catch (e: Throwable) {
+                    if (e is CancellationException) throw e
+                    sourceObservation.observe(
+                        operation = SourceOperation.IMAGE_URL,
+                        outcome = SourceOperationOutcome.FAILURE,
+                        origin = ObservationOrigin.NETWORK,
+                        sourceId = source.id,
+                        correlationId = correlationId,
+                        durationMs = System.currentTimeMillis() - startedAt,
+                        failureClass = e.toSourceFailureClass(),
+                        httpStatusCode = (e as? HttpException)?.code,
+                        exceptionType = e.javaClass.simpleName,
+                        attemptNumber = attemptNumber,
+                    )
+                    throw e
+                }
             }
             val imageUrl = page.imageUrl!!
 
-            val file = chapterCache.getImageFile(imageUrl).takeUnless { force } ?: run {
+            val file = (if (force) null else chapterCache.getImageFile(imageUrl, correlationId)) ?: run {
                 // Together, so a viewer can't attach a stream after this took the page's
                 val live = synchronized(page) {
                     page.status = Page.State.DownloadImage
                     page.downloadStream
                 }
-                try {
-                    chapterCache.putImage(imageUrl, source.getImage(page), live)
-                        .also { live?.finish() }
+                val startedAt = System.currentTimeMillis()
+                val response = try {
+                    source.getImage(page)
                 } catch (e: Throwable) {
                     live?.finish(e)
+                    if (e is CancellationException) throw e
+                    sourceObservation.observe(
+                        operation = SourceOperation.IMAGE_DOWNLOAD,
+                        outcome = SourceOperationOutcome.FAILURE,
+                        origin = ObservationOrigin.NETWORK,
+                        sourceId = source.id,
+                        correlationId = correlationId,
+                        durationMs = System.currentTimeMillis() - startedAt,
+                        failureClass = e.toSourceFailureClass(),
+                        httpStatusCode = (e as? HttpException)?.code,
+                        exceptionType = e.javaClass.simpleName,
+                        attemptNumber = attemptNumber,
+                    )
+                    throw e
+                }
+
+                try {
+                    chapterCache.putImage(imageUrl, response, live, correlationId)
+                        .also {
+                            live?.finish()
+                            sourceObservation.observe(
+                                operation = SourceOperation.IMAGE_DOWNLOAD,
+                                outcome = SourceOperationOutcome.SUCCESS,
+                                origin = ObservationOrigin.NETWORK,
+                                sourceId = source.id,
+                                correlationId = correlationId,
+                                durationMs = System.currentTimeMillis() - startedAt,
+                                attemptNumber = attemptNumber,
+                            )
+                        }
+                } catch (e: Throwable) {
+                    live?.finish(e)
+                    if (e is CancellationException) throw e
+                    if (e is ImageResponseReadException) {
+                        sourceObservation.observe(
+                            operation = SourceOperation.IMAGE_DOWNLOAD,
+                            outcome = SourceOperationOutcome.FAILURE,
+                            origin = ObservationOrigin.NETWORK,
+                            sourceId = source.id,
+                            correlationId = correlationId,
+                            durationMs = System.currentTimeMillis() - startedAt,
+                            failureClass = SourceFailureClass.CONNECTION_INTERRUPTED,
+                            exceptionType = e.javaClass.simpleName,
+                            attemptNumber = attemptNumber,
+                        )
+                    }
+                    // Cache write failures are recorded by ChapterCache and must not lower source health.
                     throw e
                 }
             }
@@ -313,6 +446,20 @@ internal class HttpPageLoader(
             page.status = Page.State.Error(e)
         }
     }
+}
+
+private fun Throwable.toSourceFailureClass(): SourceFailureClass = when (this) {
+    is HttpException -> when (code) {
+        401, 403 -> SourceFailureClass.HTTP_ACCESS_DENIED
+        404 -> SourceFailureClass.RESOURCE_NOT_FOUND
+        429 -> SourceFailureClass.HTTP_RATE_LIMITED
+        else -> SourceFailureClass.UNKNOWN_FAILURE
+    }
+    is UnknownHostException -> SourceFailureClass.DNS_FAILURE
+    is SocketTimeoutException -> SourceFailureClass.TIMEOUT
+    is ConnectException -> SourceFailureClass.CONNECTION_FAILURE
+    is IOException -> SourceFailureClass.CONNECTION_INTERRUPTED
+    else -> SourceFailureClass.UNKNOWN_FAILURE
 }
 
 private const val LIMITED_PAGES_AHEAD = 4

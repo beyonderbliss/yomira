@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
 import kotlinx.coroutines.launch
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
+import tachiyomi.domain.source.health.SourceObservation
 import tachiyomi.domain.source.service.SourceManager
 
 @AssistedInject
@@ -26,6 +27,7 @@ class MigrateSearchViewModel(
     networkToLocalManga: NetworkToLocalManga,
     getManga: GetManga,
     preferences: SourcePreferences,
+    sourceObservation: SourceObservation,
     private val sourceManager: SourceManager,
 ) : SearchViewModel(
     sourcePreferences = sourcePreferences,
@@ -34,6 +36,7 @@ class MigrateSearchViewModel(
     networkToLocalManga = networkToLocalManga,
     getManga = getManga,
     preferences = preferences,
+    sourceObservation = sourceObservation,
 ) {
     @AssistedFactory
     @ManualViewModelAssistedFactoryKey

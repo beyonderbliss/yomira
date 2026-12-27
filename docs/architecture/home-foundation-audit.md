@@ -260,3 +260,393 @@ After PR #4 is reviewed and merged with Nyx's approval, move to the **personaliz
 5. Define a small, explainable, local-first profile and ranking contract before implementing Picked for You or Because You Read.
 
 Do not introduce a remote metadata provider, recommendation engine, Source Health runtime dependency, Trending/Hidden Gems, VPN automation, or Home-owned prefetch as part of this audit/design slice. Keep the reader and the existing local Home sections independent of recommendation availability.
+
+## 18. Home personalization foundation audit — 2026-12-26
+
+The initial local-data and privacy audit is recorded in [Home Personalization Foundation](home-personalization-contract.md) on `feature/home-personalization-foundation`.
+
+Verified findings:
+- Existing manga rows are source-specific, unique by `(source_id, remote_url)`; no Yomira-owned canonical cross-source identity table or mapping contract exists in the inspected schema.
+- Local signals include favorites, categories, notes, chapter bookmarks, read state, last-page progress, history timestamps, and reading duration.
+- The reader resolves global and source/extension-specific incognito state. Its normal progress, history, and automatic tracker-progress writes are guarded when incognito is active.
+- Categories are user organization, not inherently sentiment. Bookmarks and reading activity are not proof of liking.
+- Current Home sections consume existing local Mihon data and do not constitute a preference profile or recommendation engine.
+
+Design status:
+- A conservative local-first, read-only, explainable profile contract v0.1 is proposed.
+- No profile schema, ranking weights, recommendation engine, metadata provider, or UI was implemented.
+- Existing Home sections and the reader remain independent of personalization.
+- Remaining checks include incognito transition edge cases, tracker score provenance, and focused tests for the reader privacy boundary.
+
+The audit and contract are source-inspection evidence only. No application build, GitHub Actions run, or Android device test was required or triggered for this documentation-only change.
+
+## 19. Incognito lifecycle and tracker score provenance — 2026-12-26
+
+Further source inspection refined the initial audit:
+
+- `GetIncognitoState` exposes both `await(sourceId)` and a reactive `subscribe(sourceId)` flow. The flow combines global incognito mode, per-extension incognito preferences, and extension-package state.
+- `ReaderViewModel.init()` currently calls `await(manga.source)` once and stores the result in a plain Boolean. The inspected ReaderViewModel does not collect the reactive flow. If the relevant setting changes while the ViewModel remains alive, the cached privacy decision can become stale.
+- The actual user-facing path for changing global/per-extension incognito while a reader session remains active has not yet been traced. This is a verified implementation limitation with an unverified UI/lifecycle exposure path, not a claim that a privacy leak has been reproduced.
+- A future correction must also account for pending delayed progress writes: updating the Boolean alone may not cancel a write already scheduled before incognito was enabled.
+- Existing tracker score UI permits a user-selected score, but tracker bind/refresh operations also copy score values from remote tracker records into local storage. The `manga_track.score` schema has no origin/provenance field. Therefore tracker score is mixed-origin and is excluded from the first personalization contract.
+- No focused ReaderViewModel/incognito tests were found in the repository tree inspected at this baseline. This does not prove there are no broader tests elsewhere; it means the current repository search did not surface focused coverage.
+
+The personalization contract was updated accordingly. No reader code was changed in this audit pass; the next safe step is to trace the incognito UI/lifecycle path and inspect the pending progress-write race before deciding on a narrowly scoped fix and tests.
+
+### 19.1 ReaderActivity lifecycle cross-check
+
+The ReaderActivity source adds an important qualification:
+- It observes only the global `BasePreferences.incognitoMode` flow.
+- When that global setting changes to disabled, the activity finishes.
+- It does not finish when the global setting changes from disabled to enabled.
+- It does not observe the per-extension incognito preference set.
+
+Thus, the stale cached `ReaderViewModel.incognitoMode` concern is not merely theoretical at the state-model level, but this audit has not yet established a normal in-app route that changes either setting while the reader is still active. The correct status is **verified stale-state design limitation; active-session user path not yet established**.
+
+The delayed progress path also needs careful treatment:
+- `updateChapterProgress` may schedule a delayed save in `viewModelScope`.
+- `saveChapterProgress` moves the pending chapter to `writeChapterProgress`.
+- `writeChapterProgress` launches persistence work in the longer-lived app scope and serializes it with a mutex.
+- A safe privacy correction must re-check the current incognito decision at the actual persistence boundary and handle pending/in-flight writes; changing only the cached Boolean or cancelling only the delay job would not fully close the race.
+
+No code fix was applied in this audit pass because the exact preference-changing UI path and the desired behavior for a reader session when incognito is enabled mid-session still need confirmation from the complete lifecycle flow.
+
+
+## 20. Incognito control-path audit — 2026-12-26
+
+The follow-up source trace identifies two user-facing controls:
+
+- The global Incognito switch is on the More screen and is wired by MainActivity to `BasePreferences.incognitoMode`.
+- The extension-specific Incognito switch is on Extension Details and is wired through `ExtensionDetailsViewModel.toggleIncognito` to `ToggleIncognito` and `SourcePreferences.incognitoExtensions`.
+
+`GetIncognitoState.subscribe(sourceId)` reacts to both preference sources and extension-package changes. However, ReaderViewModel still resolves the state once through `await(sourceId)` and caches it. ReaderActivity observes only the global preference and finishes when it becomes disabled; it does not observe global activation or extension-specific changes.
+
+The controls are hosted in the main app navigation while Reader runs in a separate Activity. The ordinary single-window route for changing either control while the same ReaderViewModel remains alive was not established. Multi-window and other lifecycle overlaps were not tested. Therefore the finding is **verified stale cached-state limitation; active-session user exposure remains unverified**.
+
+The progress write path confirms why a superficial fix would be unsafe: pending progress may be transferred from a ViewModel-scoped delay into app-scoped persistence under a mutex. History saving also launches app-scoped work. A future fix must define the privacy check at the actual persistence and completion-side-effect boundary; cancelling only the delay job or refreshing the cached Boolean is insufficient.
+
+A recursive tree audit at baseline `f8633ea65a35dbe66a134c20c594d508bddc275c` found no ReaderViewModel/incognito-specific test file. This is not proof that no indirect coverage exists. Focused tests should be added with any eventual code correction.
+
+**Decision:** no reader code was changed. Mid-session activation semantics and the required concurrency guarantee must be defined before selecting a fix. The personalization profile remains local/read-only and must not collect any independent reader activity events.
+
+
+## 21. Personalization feedback and identity design — 2026-12-26
+
+The Home Personalization Foundation contract now records two proposed v0.1 boundaries:
+
+- **Explicit feedback semantics:** More like this is positive explicit evidence; Not interested applies to the specific work and must not become a broad genre/author dislike; Already read is an eligibility/status correction rather than a rating; Hide is reversible Home presentation suppression rather than a negative taste signal. Feedback remains separate from behavioral inference, attaches to a source-specific entry unless a confirmed work identity exists, and is not captured during Incognito.
+- **Manga Identity:** source entries, Yomira work identities, and external metadata-provider identities are distinct. Only confirmed mappings may support cross-source taste aggregation, feedback propagation, deduplication, or claims that two extension entries represent the same work. Mapping provenance, evidence, confidence, status, user correction/unlink, and orphan handling are required design concerns.
+
+These are proposed contracts, not implemented behavior or an approved schema. No numeric ranking weights, automatic merge threshold, provider choice, profile table, feedback table, or recommendation UI has been introduced.
+
+The current safe sequence is to keep any first profile source-local, decide/approve the feedback semantics, then design the minimal local feedback lifecycle. Cross-source recommendation work remains deferred until identity mapping and correction behavior can be tested independently.
+
+
+## 22. Local Preference Profile v0.1 design — 2026-12-26
+
+The Home Personalization contract now proposes a local, derived evidence snapshot rather than a personality model or opaque taste score. The profile keeps explicit feedback, curated library interest, source-provided content descriptors, and behavioral observations separate.
+
+For v0.1, only explicit feedback and curated library/favorite context may contribute. Source-provided genre/author/artist metadata remains attached to the exact source entry and is a descriptive hint, not proof of preference. Categories, free-text notes, tracker data, and all reading-behavior signals (bookmark, progress, read state, history, duration) are excluded from profile derivation until their semantics and Incognito write boundary are safe and tested. Existing Mihon/Home reading behavior is unchanged.
+
+The profile is proposed as a computed domain projection, not a duplicated persistent aggregate. Mihon remains source of truth for library and reader data; Yomira will own explicit Home feedback. Feedback lifecycle, backup/export, source-entry deletion, Incognito action-boundary checks, and focused domain tests are implementation gates. No schema, migration, repository, ranking weights, UI, or application code has been added.
+
+This is a proposed design, not an implemented capability. It intentionally allows a useful source-local foundation while deferring cross-source aggregation, behavioral learning, and numeric ranking.
+
+
+## 23. Explicit feedback lifecycle design — 2026-12-26
+
+The proposed feedback state model now separates three dimensions per exact source entry: a mutually exclusive preference stance (Neutral / More like this / Not interested), an independent Already read correction, and an independent Hidden presentation flag. Undo affects only the selected dimension; repeated actions are idempotent; timestamps record change order but do not create preference strength or decay.
+
+The design also records that removing a title from the Library must not clear feedback, profile rebuild must not delete feedback, and source-entry cleanup cannot silently rely on a cascading foreign key. Retention of feedback after source-row cleanup remains an explicit unresolved design choice because Mihon's cleanup can remove non-library entries.
+
+The first persistent-feedback implementation is proposed to remain local and survive normal app updates/migrations, but not silently join Mihon's existing backup format. Dedicated export/import is deferred and data-loss behavior after app-data removal/reinstall must be documented. Focused state-machine, Incognito action-boundary, candidate-eligibility, and storage-failure tests are required before shipping.
+
+This is design only. No SQLDelight schema, migration, application code, or backup behavior has changed.
+
+
+## 24. Manga cleanup and backup lifecycle audit — 2026-12-26
+
+Source inspection now distinguishes three operations:
+
+- **Remove from Library:** sets favoriteAt = null; it does not delete the manga row. Optional downloaded-file deletion is a separate operation.
+- **Advanced → Clear Database:** deletes selected non-library manga rows by source. By default, rows with any read chapter or nonzero last-page progress are retained; disabling the option deletes all selected non-library rows. Manga deletion cascades to chapters, history, manga-category links, tracker rows, and excluded scanlators. Reset history rows are also deleted after cleanup.
+- **Backup/restore:** backup includes favorites and, when enabled, non-library manga with at least one read chapter or nonzero last-page progress. Unread non-library source entries are omitted. Restore matches entries by (source_id, remote_url), inserts a new local row if missing, and merges existing local rows without deleting unrelated entries absent from the backup.
+
+The backup model serializes source ID/URL, selected manga data, and optional chapter/history/tracker/category/settings data, but contains no Yomira feedback. Local manga database IDs are not serialized. Restore can assign a new local ID after cleanup; it matches existing rows by source ID and URL. Automatic backup rotation retains at most four matching backup files in its configured directory.
+
+**Design consequence:** a feedback record with only a foreign key to local manga.id and ON DELETE CASCADE would be lost during Clear Database. The safer direction is a non-cascading source-entry-scoped record that survives source-row deletion and reconnects only after exact identity confirmation. The current Mihon pair (source_id, remote_url) is a restore lookup key, not a canonical work identity; URL/source changes and orphan management still need a product/technical decision before schema approval.
+
+No app code, SQLDelight schema, migration, or backup format changed.
+
+
+## 25. Source identity and feedback reconciliation audit — 2026-12-26
+
+### 25.1 Verified implementation evidence
+
+- `data/src/main/sqldelight/tachiyomi/data/manga.sq` defines `manga.id` as the local primary key and a unique constraint on `(source_id, remote_url)`.
+- The same query file resolves an entry by `source_id` plus `remote_url`; it does not use title or local ID for this lookup.
+- Mihon backup restore uses the same pair as the current source-entry lookup identity, while backup records do not serialize the local manga primary key. A restored entry may therefore receive a different local `manga.id`.
+- `domain/src/main/java/tachiyomi/domain/manga/model/Manga.kt` exposes `id`, `source`, and `url` as distinct fields.
+- `domain/src/main/java/tachiyomi/domain/source/model/Source.kt` exposes numeric `id`, name, language, and presentation fields; it does not include an extension package identifier.
+- `data/src/main/java/tachiyomi/data/source/SourceRepositoryImpl.kt` maps `source.id` directly into the domain source model.
+- `domain/src/main/java/tachiyomi/domain/manga/model/MangaUpdate.kt` exposes partial user/state fields but no source ID or remote URL field. This inspected update model is not a mechanism for changing a manga's source-entry identity.
+- The inspected manga table's uniqueness constraint makes duplicate exact source-entry pairs invalid in the normal database state.
+
+### 25.2 Source ID continuity limitation
+
+The current domain source model does not expose an immutable extension-package identity that Yomira could use as a second automatic matching key.
+
+The extension declaration documentation for the current ecosystem describes source IDs as generated from source name, language, and a version seed unless explicitly assigned. It also documents preserving an existing ID during renames when continuity is intended. See:
+- https://github.com/keiyoushi/extensions-source/blob/main/docs/extension-module.md
+- https://github.com/keiyoushi/extensions-source/blob/main/CONTRIBUTING.md
+
+This is external extension-authoring behavior and must not be generalized into a guarantee that every installed extension preserves its ID. It confirms that numeric source ID continuity is not something Yomira can independently guarantee.
+
+### 25.3 Bounded conclusion
+
+**Verified:** `(source_id, remote_url)` is the exact source-entry lookup pair used by the inspected Mihon data/restore paths. `manga.id` is local and non-portable.
+
+**Verified:** the inspected domain Source model does not provide an independent extension package identity.
+
+**Not established:** a universal, immutable source identity across all extension renames, forks, source migrations, or URL restructures.
+
+**Not established:** an automatic safe mapping from a changed source ID or URL to its former identity.
+
+**Not established:** a current in-app workflow that can prove two source entries with changed keys are the same work.
+
+Therefore, automatic feedback reconciliation must use only exact `(source_id, remote_url)` matching. A changed pair remains orphaned until an explicit user-confirmed rebind. No title/author/artist/cover/chapter similarity, tracker ID, source display name, or URL normalization is approved as an automatic fallback.
+
+### 25.4 Design outcome
+
+The formal proposal is recorded in `docs/architecture/home-personalization-contract.md` sections 14–15:
+
+- Separate immutable Yomira feedback-record identity from source-entry identity.
+- Use a Yomira-generated opaque record ID (UUID recommended) for record continuity.
+- Use the exact `(source_id, remote_url)` pair under the `mihon-source-entry/v1` identity namespace for automatic attachment.
+- Derive Attached / Orphaned / Source unavailable / Conflict states through exact lookup; do not require a cascading `manga.id` foreign key.
+- Preserve orphaned feedback indefinitely unless the user explicitly rebinds or deletes it.
+- Reattach automatically only when the exact pair returns, including after restore with a new local manga ID.
+- Require explicit, atomic, collision-checked user confirmation to bind a record to a changed pair.
+- Keep feedback out of Mihon's current backup format; dedicated Yomira export/import remains a separate future design.
+
+This is a source/documentation audit and domain contract proposal only. No SQLDelight schema, migration, DAO, repository, UI, app code, or backup behavior was changed.
+
+
+## 26. SQLDelight feedback storage options review — 2026-12-27
+
+### 26.1 Verified repository baseline
+
+- SQLDelight plugin/dependency version: 2.4.1.
+- SQLite dialect: 3.38.
+- Schema source directory: data/src/main/sqldelight/tachiyomi/data/.
+- Sequential migration files currently end at 22.sqm.
+- PR workflow .github/workflows/build.yml includes ./gradlew verifySqlDelightMigration.
+- manga has local integer primary key and UNIQUE(source_id, remote_url).
+- chapter, history, manga_track, manga_category, and excluded_scanlator contain local manga-ID relationships; several use ON DELETE CASCADE.
+- Migrations 19 and 22 rebuild existing core tables and recreate views. An independent feedback table avoids adding another reason to rebuild those tables.
+
+### 26.2 Options compared
+
+The formal comparison is in docs/architecture/home-personalization-contract.md §16:
+
+- Option A: one independent feedback table — smallest model that preserves stable feedback ID, source-entry identity, state dimensions, and orphan lifecycle.
+- Option B: feedback row plus binding table — adds a join and transaction complexity without a current one-to-many binding requirement.
+- Option C: current-state table plus append-only event log — useful only if audit history/undo/sync becomes a real product requirement.
+- Option D: durable source identity plus nullable local manga FK — possible with SET NULL but duplicates a derivable pointer and introduces synchronization/coupling.
+- Option E: source-entry pair as primary key — conflicts with stable feedback-record identity across rebind.
+
+### 26.3 Bounded technical conclusion
+
+**Preferred candidate, not final approval:** Option A, with a UUID feedback primary key, exact (source_id, remote_url) unique composite constraint, no FK to manga, and atomic in-place rebind.
+
+The unique composite constraint doubles as the exact lookup index; a duplicate non-unique index is unnecessary. Keep the source-entry fields NOT NULL and enforce valid state values. Do not use a partial unique index for non-neutral records, because neutral records still reserve the source-entry identity.
+
+No FK is safer than CASCADE, RESTRICT, or SET NULL for the first version. The source pair is the durable identity; attachment is derived by exact lookup. SET NULL remains a possible future optimization only if a local-row cache is justified by measured performance.
+
+### 26.4 Migration and validation boundary
+
+If the candidate is approved later, the likely migration is additive: new feedback .sq file plus the next sequential .sqm after the migration head rechecked at implementation time (currently 22, so 23 would be expected). No existing Mihon table/view/backup model should be changed for the initial feature.
+
+Validation must include migration verification, state-machine tests, exact identity/orphan/rebind tests, collision/rollback tests, and Incognito persistence-boundary tests. No build, CI, or migration validation was run for this documentation review.
+
+No schema, migration, DAO, repository, UI, or app code was changed.
+
+
+## 27. SQLDelight transaction and Incognito boundary audit — 2026-12-27
+
+### 27.1 Transaction API evidence
+
+- SQLDelight 2.4.1, async generation enabled in data/build.gradle.kts.
+- Version-pinned runtime source: https://raw.githubusercontent.com/sqldelight/sqldelight/2.4.1/runtime/src/commonMain/kotlin/app/cash/sqldelight/Transacter.kt
+- Version-pinned transaction guide: https://raw.githubusercontent.com/sqldelight/sqldelight/2.4.1/docs/common/transactions.md
+- Suspending transaction APIs support typed rollback, exception rollback, and afterCommit/afterRollback hooks.
+- Existing usage in MangaRepositoryImpl, ChapterRepositoryImpl, and TrackRepositoryImpl demonstrates multi-query transactions and transactionWithResult. No custom transaction manager is needed.
+
+### 27.2 Repository error-handling evidence
+
+Existing repositories are inconsistent about exceptions: some propagate, some log and return false, and HistoryRepositoryImpl.upsertHistory suppresses exceptions. New feedback writes must not silently suppress persistence failures. Cancellation must propagate.
+
+### 27.3 Incognito evidence and unresolved concurrency guarantee
+
+- GetIncognitoState.await(sourceId) reads global Incognito and resolves the source's extension package before checking the per-extension package set. It is a point-in-time read, not a lock with SQL.
+- subscribe(sourceId) combines global preference, per-extension set, and extension package flow.
+- An unresolved extension package currently results in false after the global check.
+- ReaderViewModel snapshots Incognito once during init and later checks the cached Boolean for progress/history/tracker writes. ReaderActivity observes global mode only and finishes when global mode becomes disabled; per-extension changes are not covered by the inspected observer.
+- BasePreferences.incognitoMode and SourcePreferences.incognitoExtensions are public Preference properties. ToggleIncognito mutates the per-extension set. Every writer/call site has not yet been established, so strict serialized privacy cannot be claimed.
+
+Data must not import app-layer GetIncognitoState. Proposed dependency direction: domain policy interface, app implementation bound to GetIncognitoState, data repository injection. A read immediately before SQL mutation provides boundary-snapshot semantics only. Strict serialization would require every Incognito preference mutation and feedback write to share one coordinator, after all mutation call sites are found and routed through it.
+
+### 27.4 Rollback and Incognito tests required
+
+- Typed rollback after an earlier write restores old binding/state.
+- Exception after first write rolls back and propagates.
+- afterRollback runs and afterCommit does not on rollback; inverse on success.
+- Unique collision and stale/missing target leave records unchanged.
+- Cancellation rolls back and propagates.
+- Global/per-extension Incognito policy combinations, preference changes, extension mapping changes, repository no-write under Incognito, source-changing rebind checks, and optional shared-coordinator race tests.
+
+### 27.5 Test infrastructure gap
+
+No data/src/test or data/src/androidTest files exist in the inspected tree. data/build.gradle.kts has no explicit test driver/testImplementation dependency. app has JUnit Jupiter, MockK, Kotest assertions, and coroutines-test, but those are app-scoped. A real in-memory SQLite driver compatible with the generated suspending Database must be selected before repository rollback tests can be implemented. Mocking generated queries alone is not sufficient evidence for SQLite rollback.
+
+No schema, migration, repository, policy interface, test, or runtime behavior changed.
+
+
+## 28. Incognito mutation-path and strict-serialization audit — 2026-12-27
+
+### 28.1 Verified writers
+
+- Per-extension UI callback: `ExtensionDetailsScreen` → `ExtensionDetailsViewModel.toggleIncognito` → `ToggleIncognito.await` → `SourcePreferences.incognitoExtensions.getAndSet`.
+- Global user-facing switch: `MoreScreen` → `MoreViewModel.incognitoMode` → `PreferenceMutableState` directly writes the global preference.
+- Global relaunch reset: `MainActivity` resets `BasePreferences.incognitoMode` to false on relaunch.
+- No additional global enable switch was found in the inspected SettingsAdvanced, SettingsSecurity, or Reader settings.
+- Important additional writer: `PreferenceRestorer.restoreApp` can restore `incognito_extensions` through the generic StringSet preference branch.
+- Global `incognito_mode` is app-state-prefixed and excluded by `PreferenceBackupCreator`; ordinary `incognito_extensions` is eligible for app backup.
+
+### 28.2 Read-only paths / compatibility boundaries
+
+- GetIncognitoState reads global and per-extension state; subscribe also observes ExtensionManager package mapping.
+- MainActivity uses it for BrowseSourceRoute banner and separately pops source routes when global mode becomes false.
+- ReaderActivity finishes on global mode becoming false.
+- ReaderViewModel snapshots effective state once and uses that snapshot for progress/history/tracker guards.
+- BrowseSourceViewModel uses it to avoid changing last-used source.
+- EditText.setIncognito only changes IME no-personalized-learning flags while global mode is active.
+- Per-extension details state observes the package set and updates its switch.
+
+Do not change these Mihon UI/Reader/navigation semantics for Home feedback.
+
+### 28.3 Feasibility conclusion
+
+Strict serialization of known Incognito preference writes against feedback writes is feasible without changing existing user-visible Mihon behavior, if all known writers share one app-scoped coordinator:
+
+1. The global More switch writes through the coordinator while retaining its existing observed state.
+2. ToggleIncognito read-modify-write becomes suspending and coordinator-protected.
+3. MainActivity's existing relaunch reset is protected by the same coordinator.
+4. PreferenceRestorer.restoreApp protects the full app-preference restore operation. The current backup restores `incognito_extensions`, not global `incognito_mode`.
+5. Feedback persistence holds the same coordinator from policy snapshot through SQL commit/rollback.
+
+The backup format, values, reset-on-relaunch, switch behavior, route navigation, Reader behavior, banner, and keyboard behavior remain unchanged. The only intended difference is deterministic ordering and prevention of lost concurrent per-extension set updates.
+
+### 28.4 Limits
+
+- Preference properties remain publicly mutable, so future direct writers could bypass the coordinator. Encapsulate or guard call sites.
+- ExtensionManager package load/unload/remapping is not covered by the preference coordinator.
+- GetIncognitoState currently returns false when a non-null source has no loaded extension package. Feedback must treat unresolved source identity as unknown/fail-closed without changing Mihon's existing GetIncognitoState behavior. Distinguishing known built-in sources from unloaded extension sources still requires a source-manager audit.
+- Never claim complete strict privacy until source identity resolution and future writer enforcement are covered.
+
+### 28.5 Required tests
+
+Coordinator ordering, concurrent extension toggle no-lost-update, MainActivity relaunch reset, app backup restore atomic visibility, unchanged route/Reader/banner/IME behavior, unknown extension fail-closed, extension unload/reload race, and coordinator held through SQL commit/rollback/cancellation.
+
+No implementation or tests were created. No SQLDelight schema/migration or Mihon behavior changed.
+
+
+## 29. SourceManager and extension lifecycle follow-up — 2026-12-27
+
+### 29.1 Source classification evidence
+
+- `domain/.../SourceManager.kt` exposes active source lookup and stub lookup.
+- `app/.../AndroidSourceManager.kt` builds active sources from loaded extensions plus `LocalSource.ID`.
+- `get(sourceKey)` returns null when the source is not currently active.
+- `getOrStub` can return StubSource for an inactive source; StubSource has ID, language, and name only, no package identity.
+- `ExtensionManager.getExtensionPackage(sourceId)` resolves only currently loaded extensions and returns null otherwise.
+
+Thus LocalSource is the known built-in source. A missing non-local source may be an unloaded extension and must not be interpreted as non-Incognito for Home feedback.
+
+### 29.2 Feedback policy consequence
+
+Use a feedback-only adapter without changing Mihon's existing GetIncognitoState behavior:
+- null source ID → unknown, reject write;
+- LocalSource.ID → check global Incognito only;
+- active extension with package mapping → check global OR package membership;
+- missing/unloaded non-local source → unknown, fail closed.
+
+Do not infer package identity from StubSource name/language.
+
+### 29.3 Lifecycle boundary
+
+ExtensionManager loaded-map and AndroidSourceManager source-map updates are independent of the preference coordinator. Resolve a package snapshot before entering the coordinator; do not wait for extension initialization while holding it. Then, under the coordinator, read global/per-extension preferences and hold through SQL commit/rollback. If a source ID could be rebound to a different package during the operation, require a source identity generation/token or a separate remapping serialization mechanism; do not silently reclassify.
+
+### 29.4 Conclusion
+
+The strict preference-write coordinator remains feasible without changing Mihon user-visible behavior. It does not lock extension installation/uninstallation. The feedback-only source policy must fail closed for unresolved non-local sources while continuing to allow LocalSource when global Incognito is off.
+
+No implementation, tests, schema, migration, or app behavior changed.
+
+
+## 30. Incognito coordinator and feedback policy implementation — 2026-12-27
+
+**Status:** Implemented on `feature/home-personalization-foundation`; no schema or migration.
+
+### 30.1 Shared coordinator and mutation paths
+
+- Added app-scoped `IncognitoWriteCoordinator` in the domain module. Its suspending critical section is held until the caller returns and is released in `finally`.
+- Routed the global More switch setter, MainActivity relaunch reset, per-extension ToggleIncognito read-modify-write, and `PreferenceRestorer.restoreApp` through the same instance.
+- The More switch still observes the existing Preference Flow. Its write now runs in `viewModelScope` rather than mutating the Preference directly from the Compose state delegate.
+- The per-extension switch likewise launches the now-suspending use case from `viewModelScope`.
+- App restore is serialized as a whole. Source-specific preference restore remains separate because it uses a different per-source SharedPreferences store.
+
+### 30.2 Backup finding corrected
+
+The previous §28.1 statement that both Incognito keys are included in app backups was incorrect:
+- `incognito_mode` is app-state-prefixed and excluded by the backup creator.
+- `incognito_extensions` is included and can be restored.
+- A test now protects this compatibility boundary. Backup models and wire format are unchanged.
+
+### 30.3 Feedback-only source policy
+
+- Domain exposes `HomeFeedbackIncognitoPolicy` and a source identity snapshot type.
+- App adapter resolves LocalSource directly; other IDs must resolve to a currently loaded extension package. Null and unresolved IDs become Unknown.
+- Unknown fails closed. Global Incognito blocks all sources. LocalSource checks only global state. Extension identities check global state and the captured package membership.
+- Source resolution happens before coordinator acquisition; preference evaluation must happen inside the coordinator. Future feedback persistence must hold the coordinator through the SQL transaction.
+- The adapter does not alter Mihon's existing `GetIncognitoState`.
+- Extension lifecycle is not serialized. Captured package identity avoids reclassifying an unload as non-Incognito; source ID reuse/remapping still needs an explicit identity-generation/lifecycle decision before schema finalization.
+
+### 30.4 Tests added
+
+- Coordinator ordering: feedback-first and Incognito-first.
+- Policy: unknown/unloaded, LocalSource, active extension package membership, global override.
+- Restore: app preference restore waits for the coordinator before applying `incognito_extensions`.
+- Backup compatibility: global app-state key remains excluded and extension preference remains eligible.
+
+These tests are present in source. Their CI execution is not yet verified. There is no feedback repository or SQL transaction yet, so lock retention through feedback commit/rollback remains a future repository-level test. No schema, migration, APK build, or device test was performed.
+
+
+### 30.5 CI validation result
+
+- Workflow: **Build & Test**, run [#52089208967](https://github.com/beyonderbliss/yomira/actions/runs/52089208967).
+- Tested head: `bf8f78a70700a23d19565ed6b18299dbb800ead9`.
+- Spotless: **passed**.
+- `testDebugUnitTest`: **passed**, including the added coordinator ordering, source-policy, restore-serialization, and backup compatibility tests.
+- `verifySqlDelightMigration`: **passed**.
+- Overall job: **success**.
+- This validates the implementation and current test coverage. It does not validate a feedback SQL transaction because no feedback repository or schema exists yet; that test remains required when persistence is introduced.
+
+
+## 31. Reconciled Home, Source Health, and Incognito baseline — 2026-12-27
+
+- The reconciliation branch now includes the five commits that had been missing from its ancestry relative to `main`. Their file-level changes were already present in the Ruby branch; the merge commit records both histories without replacing the Source Health implementation.
+- The branch's stronger `yomira-integration-check.yml` command (`./gradlew check verifySqlDelightMigration`) is intentionally retained instead of being downgraded to the less comprehensive `./gradlew check` from `main`.
+- The Home Personalization contract and Incognito coordinator/policy implementation are now restored on this branch. Source Health remains an operational evidence system, not a taste signal or recommendation engine input.
+- Migration `23.sqm` remains an additive Source Health event-table migration. It does not alter Incognito preferences or add Home feedback storage.
+- Validation of the combined branch is pending the integrated CI run. No APK build or Android device test is claimed here.

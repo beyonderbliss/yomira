@@ -3,7 +3,7 @@
 **Version:** 1.0  
 **Status:** Architecture baseline  
 **Scope:** Source Observation, Network Context, Health Assessment, and Source Caretaker  
-**Implementation status:** The observation foundation and deterministic Source Health Evaluator v1 are partially implemented on `integration/yomira-branch-reconciliation`; these changes are not integrated into `main`. This document records the normative contract and branch-scoped implementation evidence. Unimplemented integration points are not implied to be complete.
+**Implementation status:** Observation foundation and deterministic Source Health Evaluator v1 are partially implemented. This document remains the normative target; unimplemented integration points are not implied to be complete.
 
 ## 1. Purpose
 
@@ -420,6 +420,18 @@ The implementation is not complete until tests demonstrate all of the following:
 - The evaluator does not trigger retries, source changes, VPN/DNS changes, or migration.
 - Existing observation coverage is still incomplete at some source boundaries; an absent assessment means insufficient captured evidence, not proof of health.
 
+### P1 runtime consumer — Extension details
+
+The first runtime consumer is the existing extension-details screen:
+
+- `ExtensionDetailsViewModel` invokes the deterministic `SourceHealthEvaluator` against the existing local observation repository when a loaded extension's details are subscribed.
+- Results are filtered to source IDs owned by that extension and passed to the existing source rows.
+- Each row presents operation-specific status, confidence, and observed network context. Assessments from different operations or network contexts are not collapsed into one extension-wide health score.
+- The row adds conservative, human-readable next-step guidance for stale evidence, rate limits, network errors/restrictions, challenge responses, repeated deterministic failures, and local cache/image-processing issues. Guidance never changes source settings or initiates recovery.
+- An empty assessment list is presented as “No observations recorded yet”; it is not presented as proof that the source is healthy.
+- Evaluation failures are logged and isolated from extension management. Enable/disable, source preferences, cookies, and uninstall behavior remain unchanged.
+- The view is refreshed when the details state is newly subscribed (for example, after leaving and reopening the screen). No polling, active probes, new repository, or additional network request is introduced.
+
 ### P2 — Source Caretaker
 - Add repository health and trust assessment.
 - Add alternative source discovery.
@@ -453,3 +465,34 @@ Version 1 does not:
 6. Alternative discovery does not authorize migration.
 7. Migration requires validation and explicit user approval.
 8. The core reader remains functional without AI or cloud services.
+
+
+## 16. Home Personalization and Source Health boundary
+
+Home Personalization and Source Health are related only through a narrow, future-facing availability boundary. They must not become one scoring system.
+
+- Source Health assessments describe observed operational behavior scoped to a source, operation, and observed network context. They are diagnostic evidence, not user preference, quality endorsement, popularity, or proof that two source entries represent the same manga.
+- `HEALTHY`, `DEGRADED`, `NETWORK_RESTRICTED`, `CHALLENGE_PROTECTED`, `SOURCE_FAILURE`, and `UNKNOWN` must never be converted into positive/negative taste signals or ranking weights.
+- The current Home foundation and its local reading sections remain independent of Source Health availability. No Source Health evaluator call, extension request, retry, network probe, VPN action, or source migration is introduced by Home Personalization.
+- A future discovery surface may consult a verified, fresh, operation-relevant assessment only as optional availability context or an eligibility constraint. Missing or stale evidence remains unknown; it must not be treated as healthy or unavailable.
+- Source Health events must not be repurposed as reading-history, preference, or feedback events. They contain no manga content and do not establish that the user liked, disliked, completed, or abandoned an entry.
+- Source-specific manga identity remains separate from operational source identity. A health assessment for one source entry must not transfer to another extension or be used as cross-source manga identity evidence.
+
+### 16.1 Incognito boundary for Home feedback
+
+Home feedback has a separate persistence boundary and must not change Mihon's existing Incognito behavior:
+
+- Existing `GetIncognitoState`, Reader lifecycle, route behavior, banner, and keyboard semantics remain unchanged.
+- Known Incognito preference writers (global More switch, per-extension toggle, relaunch reset, and app-preference restore) serialize through the app-scoped `IncognitoWriteCoordinator`.
+- The feedback-only `HomeFeedbackIncognitoPolicy` resolves a source identity before acquiring the coordinator; unresolved/non-local sources fail closed. The policy is evaluated while holding the coordinator.
+- Once feedback persistence is implemented, the same coordinator must remain held through the complete SQL transaction, including commit, rollback, and cancellation. The current foundation does not yet include a feedback repository or feedback table, so it does not claim that this transaction boundary is already exercised.
+- Source Health observation and evaluation do not acquire the Home feedback coordinator and do not change Incognito preferences.
+
+This separation allows Home Personalization to respect Incognito without coupling the Source Health evaluator to preference or recommendation logic.
+
+
+### 16.2 Incognito and diagnostic observations — explicit limitation
+
+The current Source Health observation implementation is not gated by `GetIncognitoState`. Reader/page-loader/cache call sites can therefore persist sanitized operational events while Incognito is active. The event model records source/operation/time/outcome and limited diagnostic context; it does not store manga titles, chapter URLs, page content, cookies, or credentials.
+
+This does **not** change Mihon's existing Incognito guards for reading progress, history, or tracker updates, and Source Health events are not inputs to Home Personalization. However, it means Incognito is not currently a guarantee of zero local diagnostic traces. Whether Incognito should suppress Source Health observations as well is a separate product/privacy decision and must not be silently changed as part of the Home feedback coordinator work.

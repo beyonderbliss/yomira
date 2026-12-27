@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.map
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
+import tachiyomi.domain.source.health.SourceObservation
 import tachiyomi.domain.source.model.SourceWithCount
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.model.legacyLang
@@ -27,6 +28,7 @@ class SourceRepositoryImpl(
     private val sourceManager: SourceManager,
     private val database: Database,
     private val networkToLocalManga: NetworkToLocalManga,
+    private val sourceObservation: SourceObservation,
 ) : SourceRepository {
 
     override fun getSources(): Flow<List<DomainSource>> {
@@ -82,6 +84,7 @@ class SourceRepositoryImpl(
             query,
             filterList,
             networkToLocalManga,
+            sourceObservation,
         )
     }
 

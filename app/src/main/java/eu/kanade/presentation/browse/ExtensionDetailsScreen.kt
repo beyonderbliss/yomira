@@ -59,6 +59,10 @@ import eu.kanade.tachiyomi.util.system.startActivityOrToast
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Eyeglasses2
 import mihon.icons.materialsymbols.rounded.Settings
+import tachiyomi.domain.source.health.SourceHealthAssessment
+import tachiyomi.domain.source.health.SourceHealthConfidence
+import tachiyomi.domain.source.health.SourceHealthStatus
+import tachiyomi.domain.source.health.SourceOperation
 import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
@@ -116,6 +120,7 @@ fun ExtensionDetailsScreen(
                 ?.takeIf { it.isNotBlank() }
                 ?.let { website -> { uriHandler.openUri(website) } },
             sources = state.sources,
+            healthAssessments = state.healthAssessments,
             incognitoMode = state.isIncognito,
             onClickSourcePreferences = onClickSourcePreferences,
             onClickUninstall = onClickUninstall,
@@ -131,6 +136,7 @@ private fun ExtensionDetails(
     extension: Extension.Loaded,
     onClickStore: (() -> Unit)?,
     sources: List<ExtensionSourceItem>,
+    healthAssessments: Map<Long, List<SourceHealthAssessment>>,
     incognitoMode: Boolean,
     onClickSourcePreferences: (sourceId: Long) -> Unit,
     onClickUninstall: () -> Unit,
@@ -177,6 +183,7 @@ private fun ExtensionDetails(
             SourceSwitchPreference(
                 modifier = Modifier.animateItem(),
                 source = source,
+                healthAssessments = healthAssessments[source.source.id].orEmpty(),
                 onClickSourcePreferences = onClickSourcePreferences,
                 onClickSource = onClickSource,
             )
@@ -419,11 +426,79 @@ private fun InfoDivider() {
 @Composable
 private fun SourceSwitchPreference(
     source: ExtensionSourceItem,
+    healthAssessments: List<SourceHealthAssessment>,
     onClickSourcePreferences: (sourceId: Long) -> Unit,
     onClickSource: (sourceId: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+
+    val noObservations = stringResource(MR.strings.source_health_no_observations)
+    val statusLabels = mapOf(
+        SourceHealthStatus.HEALTHY to stringResource(MR.strings.source_health_status_healthy),
+        SourceHealthStatus.DEGRADED to stringResource(MR.strings.source_health_status_degraded),
+        SourceHealthStatus.NETWORK_RESTRICTED to stringResource(MR.strings.source_health_status_network_restricted),
+        SourceHealthStatus.CHALLENGE_PROTECTED to stringResource(MR.strings.source_health_status_challenge),
+        SourceHealthStatus.SOURCE_FAILURE to stringResource(MR.strings.source_health_status_source_failure),
+        SourceHealthStatus.UNKNOWN to stringResource(MR.strings.source_health_status_unknown),
+    )
+    val confidenceLabels = mapOf(
+        SourceHealthConfidence.LOW to stringResource(MR.strings.source_health_confidence_low),
+        SourceHealthConfidence.MEDIUM to stringResource(MR.strings.source_health_confidence_medium),
+        SourceHealthConfidence.HIGH to stringResource(MR.strings.source_health_confidence_high),
+    )
+    val recommendationLabels = mapOf(
+        "healthy" to stringResource(MR.strings.source_health_recommendation_healthy),
+        "degraded" to stringResource(MR.strings.source_health_recommendation_degraded),
+        "network_restricted" to stringResource(MR.strings.source_health_recommendation_network_restricted),
+        "challenge" to stringResource(MR.strings.source_health_recommendation_challenge),
+        "source_failure" to stringResource(MR.strings.source_health_recommendation_source_failure),
+        "unknown" to stringResource(MR.strings.source_health_recommendation_unknown),
+        "stale" to stringResource(MR.strings.source_health_recommendation_stale),
+        "image_decode" to stringResource(MR.strings.source_health_recommendation_image_decode),
+        "local_cache" to stringResource(MR.strings.source_health_recommendation_local_cache),
+        "rate_limited" to stringResource(MR.strings.source_health_recommendation_rate_limited),
+        "network" to stringResource(MR.strings.source_health_recommendation_network),
+    )
+
+    val healthSummary = healthAssessments
+        .sortedWith(compareBy({ it.operation.name }, { it.networkContext?.transport?.name.orEmpty() }))
+        .joinToString(separator = "\n") { assessment ->
+            val operation = assessment.operation.name.lowercase().replace('_', ' ')
+                .replaceFirstChar { it.uppercase() }
+            val context = assessment.networkContext?.let {
+                val vpn = when (it.isVpnActive) {
+                    true -> "VPN on"
+                    false -> "VPN off"
+                    null -> "VPN unknown"
+                }
+                "${it.transport.name.lowercase()}, $vpn"
+            } ?: "network context unknown"
+            val recommendationKey = when {
+                assessment.isStale -> "stale"
+                assessment.operation == SourceOperation.IMAGE_DECODE -> "image_decode"
+                assessment.operation in setOf(
+                    SourceOperation.PAGE_LIST_CACHE_READ,
+                    SourceOperation.PAGE_LIST_CACHE_WRITE,
+                    SourceOperation.IMAGE_CACHE_READ,
+                    SourceOperation.IMAGE_CACHE_WRITE,
+                ) -> "local_cache"
+                "RATE_LIMITED" in assessment.reasonCodes -> "rate_limited"
+                assessment.status == SourceHealthStatus.NETWORK_RESTRICTED -> "network_restricted"
+                assessment.status == SourceHealthStatus.CHALLENGE_PROTECTED -> "challenge"
+                assessment.status == SourceHealthStatus.SOURCE_FAILURE -> "source_failure"
+                assessment.status == SourceHealthStatus.DEGRADED -> "degraded"
+                "NETWORK_ERROR" in assessment.reasonCodes -> "network"
+                assessment.status == SourceHealthStatus.HEALTHY -> "healthy"
+                else -> "unknown"
+            }
+            val statusLabel = statusLabels.getValue(assessment.status)
+            val confidenceLabel = confidenceLabels.getValue(assessment.confidence)
+            val recommendationLabel = recommendationLabels.getValue(recommendationKey)
+            "$operation: $statusLabel ($confidenceLabel) · $context\n$recommendationLabel"
+        }.ifEmpty {
+            noObservations
+        }
 
     TextPreferenceWidget(
         modifier = modifier,
@@ -432,6 +507,7 @@ private fun SourceSwitchPreference(
         } else {
             LocaleHelper.getSourceDisplayName(source.source.legacyLang, context)
         },
+        subtitle = stringResource(MR.strings.source_health) + "\n" + healthSummary,
         widget = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
