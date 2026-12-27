@@ -557,3 +557,36 @@ The backup format, values, reset-on-relaunch, switch behavior, route navigation,
 Coordinator ordering, concurrent extension toggle no-lost-update, MainActivity relaunch reset, app backup restore atomic visibility, unchanged route/Reader/banner/IME behavior, unknown extension fail-closed, extension unload/reload race, and coordinator held through SQL commit/rollback/cancellation.
 
 No implementation or tests were created. No SQLDelight schema/migration or Mihon behavior changed.
+
+
+## 29. SourceManager and extension lifecycle follow-up — 2026-12-27
+
+### 29.1 Source classification evidence
+
+- `domain/.../SourceManager.kt` exposes active source lookup and stub lookup.
+- `app/.../AndroidSourceManager.kt` builds active sources from loaded extensions plus `LocalSource.ID`.
+- `get(sourceKey)` returns null when the source is not currently active.
+- `getOrStub` can return StubSource for an inactive source; StubSource has ID, language, and name only, no package identity.
+- `ExtensionManager.getExtensionPackage(sourceId)` resolves only currently loaded extensions and returns null otherwise.
+
+Thus LocalSource is the known built-in source. A missing non-local source may be an unloaded extension and must not be interpreted as non-Incognito for Home feedback.
+
+### 29.2 Feedback policy consequence
+
+Use a feedback-only adapter without changing Mihon's existing GetIncognitoState behavior:
+- null source ID → unknown, reject write;
+- LocalSource.ID → check global Incognito only;
+- active extension with package mapping → check global OR package membership;
+- missing/unloaded non-local source → unknown, fail closed.
+
+Do not infer package identity from StubSource name/language.
+
+### 29.3 Lifecycle boundary
+
+ExtensionManager loaded-map and AndroidSourceManager source-map updates are independent of the preference coordinator. Resolve a package snapshot before entering the coordinator; do not wait for extension initialization while holding it. Then, under the coordinator, read global/per-extension preferences and hold through SQL commit/rollback. If a source ID could be rebound to a different package during the operation, require a source identity generation/token or a separate remapping serialization mechanism; do not silently reclassify.
+
+### 29.4 Conclusion
+
+The strict preference-write coordinator remains feasible without changing Mihon user-visible behavior. It does not lock extension installation/uninstallation. The feedback-only source policy must fail closed for unresolved non-local sources while continuing to allow LocalSource when global Incognito is off.
+
+No implementation, tests, schema, migration, or app behavior changed.
