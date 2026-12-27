@@ -262,3 +262,14 @@ The final review found one additional global writer: the system notification act
 ### 8.11 Reader-path performance watch item
 
 Source observation persistence is best-effort with respect to failures, but `SourceObservationService.observe` currently awaits the local SQL insert at its call site. Reader page-list/image and cache call sites therefore wait for the diagnostic insert to complete. This is not a correctness blocker established by the current tests, but it is a performance risk to measure during the later consolidated Android smoke test. Watch first-page latency, rapid page turns, and multi-page load-ahead. If measurable contention appears, move writes behind a bounded, best-effort queue without allowing diagnostics to backpressure the reader.
+
+
+### 8.12 Final review validation — PASS
+
+- Current PR #10 head: `0c16aaec6b595dc1c676f599f3ca3ebb94d48e1b`
+- Build & Test run: [#52097955136](https://github.com/beyonderbliss/yomira/actions/runs/52097955136)
+- `spotlessCheck`: passed
+- `testDebugUnitTest`: passed
+- `verifySqlDelightMigration`: passed
+
+This run includes the source-scoped Source Health query and the notification Incognito writer correction. It passed on the exact current PR head. No APK build or Android device test was performed. PR #10 remains open and draft pending explicit product-owner acceptance of the application identity transition and merge authorization.
