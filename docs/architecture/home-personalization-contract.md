@@ -1115,3 +1115,99 @@ The inspected tree contains no `data/src/test` or `data/src/androidTest` test fi
 Before implementation, choose a test harness that exercises the generated Database schema and real SQLite transaction behavior. Preferred direction is a data-module repository test using an in-memory SQLite driver compatible with the generated suspending database. If that cannot run in local JVM tests with the existing AndroidX bundled driver, add the smallest supported test-only driver/dependency or use an Android instrumentation test; do not substitute mocked query calls for rollback proof.
 
 No data-layer tests, Incognito tests, SQLDelight schema, migration, repository, policy interface, or application code were created in this audit.
+
+
+## 18. Incognito mutation-path audit and strict-serialization feasibility
+
+Audit date: 2026-12-27. This review distinguishes preference mutation paths from readers/observers and extension lifecycle changes. It does not modify Mihon behavior or implement a coordinator.
+
+### 18.1 Verified mutation paths
+
+**Per-extension preference**
+1. UI: `presentation/browse/ExtensionDetailsScreen.kt` passes `viewModel.toggleIncognito`.
+2. `ui/browse/extension/details/ExtensionDetailsViewModel.kt::toggleIncognito` obtains the loaded extension package name and calls `ToggleIncognito.await(packageName, enable)`.
+3. `domain/source/interactor/ToggleIncognito.kt` updates `SourcePreferences.incognitoExtensions` using `getAndSet`.
+4. `SourcePreferences.incognitoExtensions` is a public `Preference<Set<String>>` backed by PreferenceStore key `incognito_extensions`.
+
+This is the explicit user-facing per-extension mutation path located in the inspected UI/use-case flow. The current `getAndSet` is a synchronous read-then-write, not an atomic read-modify-write across concurrent callers.
+
+**Global preference**
+1. `BasePreferences.incognitoMode` is a public `Preference<Boolean>` backed by key `incognito_mode`.
+2. The explicit direct setter located in app runtime code is `MainActivity` resetting it to false on app relaunch.
+3. No current global enable switch was found in the inspected SettingsAdvanced, SettingsSecurity, Reader settings, or MainActivity UI. Do not infer a user-facing global enable action from the existence of this preference alone.
+
+**Backup restore is another real mutation path**
+- `PreferenceBackupCreator.createApp` serializes app preferences except app-state keys and optionally private keys.
+- Neither `incognito_mode` nor `incognito_extensions` uses the app-state prefix or private prefix, so both are eligible for ordinary app preference backup.
+- `PreferenceRestorer.restoreApp` calls generic `restorePreferences`; the Boolean and StringSet branches call `preferenceStore.getBoolean(key).set(value)` and `preferenceStore.getStringSet(key).set(value)`.
+- Therefore backup restore can write both Incognito preferences without passing through `ToggleIncognito`. This is an important bypass if only the UI toggle is coordinated.
+- Source extension configurable preferences use a separate per-source SharedPreferences store; that is not the app-level `incognito_extensions` set.
+
+### 18.2 Read-only consumers and behavior that must remain unchanged
+
+- `GetIncognitoState.await/subscribe` reads global preference and, for a source, resolves extension package then checks the per-extension package set.
+- `MainActivity` subscribes to effective Incognito for the current BrowseSourceRoute and displays the banner. It also observes global preference turning false and pops source-related routes. This global-off navigation behavior must remain as-is.
+- `ReaderActivity` observes only global preference changes and finishes when global Incognito turns off.
+- `ReaderViewModel` snapshots effective Incognito once during initialization and uses the cached value for progress/history/tracker write guards.
+- `BrowseSourceViewModel` checks effective Incognito to avoid updating last-used source.
+- `EditText.setIncognito` only adds/removes `IME_FLAG_NO_PERSONALIZED_LEARNING` while the global preference is true; it is an observer, not a writer.
+- `ExtensionDetailsViewModel` observes the extension package's membership in `incognito_extensions`; its toggle callback is the per-extension writer.
+
+A Home feedback coordinator must not change Reader's snapshot/lifecycle semantics, MainActivity navigation, banner behavior, or keyboard flag behavior as part of this feature. It should be an additional serialization boundary for feedback persistence and the existing Incognito mutation paths only.
+
+### 18.3 Can strict serialization be added without changing Mihon behavior?
+
+**Yes, as a narrow internal ordering mechanism, with a bounded implementation scope.** It can preserve the existing values, UI, reset-on-relaunch behavior, backup format, and route/reader behavior. It changes only the ordering of Incognito preference writes relative to feedback writes. It also prevents lost updates when two per-extension toggles race.
+
+It is not enough to add a mutex only inside the feedback repository. Every known writer must use the same coordinator:
+
+1. Per-extension toggle: make the toggle operation suspending and execute its read-modify-write under the coordinator.
+2. MainActivity relaunch reset: execute the existing `set(false)` under the same coordinator, preserving its current timing relative to app launch.
+3. App preference restore: coordinate the app restore operation that can write either Incognito key. The simplest safe boundary is around `restorePreferences` within `restoreApp`, so a feedback write cannot observe a half-restored pair of global/per-extension values. Keep the serialized backup representation unchanged.
+4. Feedback create/update/rebind: acquire the same coordinator, read the effective Incognito inputs, and perform the SQL transaction before releasing it.
+
+The coordinator must be a single app-scoped instance shared by all these paths and the feedback repository. Define its contract in a module both app and data can depend on (domain is the likely boundary); bind one implementation at the application root. Do not make data depend on app classes.
+
+The UI toggle can remain behaviorally equivalent by launching the now-suspending toggle from the ViewModel scope; the existing StateFlow observation updates the switch after the preference write. Avoid blocking the main thread with `runBlocking`.
+
+### 18.4 Strictness limits and conditions
+
+This is strict serialization of **known Incognito preference mutations against feedback writes**, not a universal lock on every input that can affect effective Incognito.
+
+- The preference objects are publicly mutable (`Preference<T>.set`). The repository scan found the concrete writers above, but the type system does not prevent a future direct setter from bypassing the coordinator. Encapsulate write access where practical and add a source-level guard/test or an explicit audit rule for new call sites.
+- `ExtensionManager` can load, unload, and remap extension packages independently of the preference coordinator. Its loaded-extension map is a separate flow and is not serialized by the proposed preference lock.
+- `GetIncognitoState.await(sourceId)` currently returns false when a non-null source cannot be resolved to a loaded extension package (after checking global mode). For feedback, this ambiguity should be treated as an unresolved policy result and fail closed, without changing the existing Mihon `GetIncognitoState` behavior. A separate feedback policy adapter may distinguish known built-in sources from unknown/unloaded extension sources; that classification still needs source-manager inspection and tests.
+- Do not hold the coordinator while waiting indefinitely for ExtensionManager initialization. Resolve/validate source identity deliberately, then acquire the coordinator for the preference snapshot + SQL transaction; if extension mapping can change between those steps, fail closed or add a separately designed source-identity lease. The preference coordinator alone cannot lock extension lifecycle.
+- Strict serialization gives a clear ordering: if a feedback transaction acquires the coordinator first, it completes before the Incognito toggle takes effect; if the toggle acquires it first, the feedback operation observes the new active state and is rejected. This is linearizable ordering, not retroactive cancellation of an already committed write.
+
+Thus strict serialization is feasible without changing existing Mihon user-visible behavior, provided all known preference writers and restore paths are routed through the shared coordinator and unresolved extension identity is handled separately. Do not claim full strict privacy until that latter policy and all future mutation call sites are covered.
+
+### 18.5 Required tests before schema implementation
+
+**Coordinator ordering**
+- Feedback acquires coordinator first: feedback commits, then Incognito toggle writes; result is ordered before activation.
+- Incognito toggle acquires first: feedback waits, then sees active Incognito and performs no SQL write.
+- Two concurrent per-extension toggles for different packages both survive (no lost set update).
+- Global reset and backup restore serialize against feedback writes.
+- App restore containing both keys cannot expose an intermediate mixed state to feedback.
+
+**Preserved Mihon behavior**
+- MainActivity relaunch still resets global Incognito to false.
+- Turning global Incognito off still triggers existing source-route pop and ReaderActivity finish behavior.
+- Turning per-extension Incognito off retains current route/Reader behavior; this feature must not introduce new navigation or force-close behavior.
+- MainActivity banner and BrowseSourceViewModel last-used-source guard still react to the same effective Incognito state.
+- Keyboard no-personalized-learning flag still follows global Incognito.
+
+**Policy/source lifecycle**
+- Global active blocks feedback regardless of source.
+- Known extension with package in per-extension set blocks.
+- Known non-Incognito extension allows when global is off.
+- Unknown/unloaded extension is not silently treated as non-Incognito for feedback.
+- Extension unload/reload while a feedback write is starting cannot produce an allow decision from an ambiguous mapping.
+
+**Database**
+- Coordinator remains held until the SQL transaction commits or rolls back.
+- Cancellation releases the coordinator and rolls back the SQL transaction.
+- Preference write failure prevents the corresponding mutation from being reported successful.
+
+No coordinator, source-policy adapter, tests, preference API changes, SQLDelight schema, migration, or application code were implemented in this audit.
