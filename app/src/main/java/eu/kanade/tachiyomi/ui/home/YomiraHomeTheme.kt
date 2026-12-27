@@ -91,7 +91,7 @@ private object HomePalette {
         val text = androidx.compose.ui.graphics.Color(0xFF39342D)
         val secondaryText = androidx.compose.ui.graphics.Color(0xFF756C61)
         val border = androidx.compose.ui.graphics.Color(0xFFE7DED1)
-        val sage = androidx.compose.ui.graphics.Color(0xFF66735B)
+        val sage = androidx.compose.ui.graphics.Color(0xFF64715A)
         val onSage = androidx.compose.ui.graphics.Color(0xFFFFFFFF)
         val sageContainer = androidx.compose.ui.graphics.Color(0xFFE5E9DE)
         val onSageContainer = androidx.compose.ui.graphics.Color(0xFF3E4937)
