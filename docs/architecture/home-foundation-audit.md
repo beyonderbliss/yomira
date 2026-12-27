@@ -510,3 +510,50 @@ Data must not import app-layer GetIncognitoState. Proposed dependency direction:
 No data/src/test or data/src/androidTest files exist in the inspected tree. data/build.gradle.kts has no explicit test driver/testImplementation dependency. app has JUnit Jupiter, MockK, Kotest assertions, and coroutines-test, but those are app-scoped. A real in-memory SQLite driver compatible with the generated suspending Database must be selected before repository rollback tests can be implemented. Mocking generated queries alone is not sufficient evidence for SQLite rollback.
 
 No schema, migration, repository, policy interface, test, or runtime behavior changed.
+
+
+## 28. Incognito mutation-path and strict-serialization audit — 2026-12-27
+
+### 28.1 Verified writers
+
+- Per-extension UI callback: `ExtensionDetailsScreen` → `ExtensionDetailsViewModel.toggleIncognito` → `ToggleIncognito.await` → `SourcePreferences.incognitoExtensions.getAndSet`.
+- Global direct runtime setter located: `MainActivity` resets `BasePreferences.incognitoMode` to false on relaunch.
+- No global enable switch found in inspected SettingsAdvanced, SettingsSecurity, Reader settings, or MainActivity UI.
+- Important additional writer: `PreferenceRestorer.restoreApp` can restore both keys through generic `PreferenceStore.getBoolean(key).set` / `getStringSet(key).set`.
+- `PreferenceBackupCreator` includes both keys in ordinary app preference backups because neither key is app-state-prefixed or private-prefixed.
+
+### 28.2 Read-only paths / compatibility boundaries
+
+- GetIncognitoState reads global and per-extension state; subscribe also observes ExtensionManager package mapping.
+- MainActivity uses it for BrowseSourceRoute banner and separately pops source routes when global mode becomes false.
+- ReaderActivity finishes on global mode becoming false.
+- ReaderViewModel snapshots effective state once and uses that snapshot for progress/history/tracker guards.
+- BrowseSourceViewModel uses it to avoid changing last-used source.
+- EditText.setIncognito only changes IME no-personalized-learning flags while global mode is active.
+- Per-extension details state observes the package set and updates its switch.
+
+Do not change these Mihon UI/Reader/navigation semantics for Home feedback.
+
+### 28.3 Feasibility conclusion
+
+Strict serialization of known Incognito preference writes against feedback writes is feasible without changing existing user-visible Mihon behavior, if all known writers share one app-scoped coordinator:
+
+1. ToggleIncognito read-modify-write becomes suspending and coordinator-protected.
+2. MainActivity's existing relaunch reset is protected by the same coordinator.
+3. PreferenceRestorer.restoreApp protects restore of both Incognito keys as one serialized operation.
+4. Feedback persistence holds the same coordinator from policy snapshot through SQL commit/rollback.
+
+The backup format, values, reset-on-relaunch, switch behavior, route navigation, Reader behavior, banner, and keyboard behavior remain unchanged. The only intended difference is deterministic ordering and prevention of lost concurrent per-extension set updates.
+
+### 28.4 Limits
+
+- Preference properties remain publicly mutable, so future direct writers could bypass the coordinator. Encapsulate or guard call sites.
+- ExtensionManager package load/unload/remapping is not covered by the preference coordinator.
+- GetIncognitoState currently returns false when a non-null source has no loaded extension package. Feedback must treat unresolved source identity as unknown/fail-closed without changing Mihon's existing GetIncognitoState behavior. Distinguishing known built-in sources from unloaded extension sources still requires a source-manager audit.
+- Never claim complete strict privacy until source identity resolution and future writer enforcement are covered.
+
+### 28.5 Required tests
+
+Coordinator ordering, concurrent extension toggle no-lost-update, MainActivity relaunch reset, app backup restore atomic visibility, unchanged route/Reader/banner/IME behavior, unknown extension fail-closed, extension unload/reload race, and coordinator held through SQL commit/rollback/cancellation.
+
+No implementation or tests were created. No SQLDelight schema/migration or Mihon behavior changed.
