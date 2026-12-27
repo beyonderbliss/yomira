@@ -1377,7 +1377,7 @@ The current Source Health observation call sites may persist sanitized operation
 
 ### 22.3 First implementation scope
 
-The first repository slice contains local reads and the three state mutations: preference stance, Already read, and Hidden. It does not yet expose UI, ranking, profile aggregation, automatic signals, rebind, orphan deletion/management, Clear All, or export/import. These remain separate follow-up work and must not be inferred as shipped.
+The repository slice contains local reads and the three state mutations: preference stance, Already read, and Hidden. It also exposes explicit orphan-only deletion and a separately confirmed Clear All operation. These data-management actions serialize with feedback writes but remain available during Incognito because they do not create preference evidence. No UI, ranking, profile aggregation, automatic signals, user-confirmed rebind, or export/import is included yet.
 
 ### 22.4 Validation required
 
@@ -1408,7 +1408,8 @@ The first repository slice contains local reads and the three state mutations: p
 ### 23.2 Review limitations retained for follow-up
 
 - The current tests exercise the policy adapter and repository ordering, but do not directly stress ExtensionManager's real load/unload listener against an in-flight lease. Add a focused lifecycle concurrency test if ExtensionManager test seams can be introduced without broad production refactoring.
-- The current repository API intentionally has no explicit orphan deletion, Clear All, or user-confirmed rebind operation. These belong to the next feedback-lifecycle slice; no automatic orphan cleanup or identity migration is allowed.
+- Explicit orphan-only deletion and confirmed Clear All are implemented at the repository boundary. The current tests verify stale/attached records cannot be deleted as orphans and Clear All cannot run without confirmation.
+- User-confirmed rebind is still absent. Before implementing it, settle how the old source's Incognito identity is evaluated when that source is no longer loaded; the current record stores source ID and URL, but not the old extension package name. No automatic orphan cleanup or identity migration is allowed.
 - No UI, APK build, or Android device test is included in this PR.
 
 ### 23.3 Next implementation slice
