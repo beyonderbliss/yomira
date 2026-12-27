@@ -42,7 +42,6 @@ sealed interface HomeFeedbackWriteResult {
     data object SourceEntryMissing : HomeFeedbackWriteResult
 }
 
-
 /**
  * Results for explicit Home feedback data-management actions.
  *
