@@ -15,6 +15,12 @@ interface SourceObservationRepository {
     suspend fun getRecent(limit: Long): List<SourceHealthEvent>
 
     /**
+     * Returns recent observations only for the requested source identities.
+     * Filtering must happen in storage before applying [limit].
+     */
+    suspend fun getRecentForSources(sourceIds: List<Long>, limit: Long): List<SourceHealthEvent>
+
+    /**
      * Apply the implementation's local retention policy using the supplied
      * current Unix epoch timestamp in milliseconds.
      */
