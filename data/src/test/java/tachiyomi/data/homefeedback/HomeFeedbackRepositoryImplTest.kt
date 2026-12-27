@@ -75,6 +75,20 @@ class HomeFeedbackRepositoryImplTest {
     }
 
     @Test
+    fun localSourceStoresLocalKindWithoutAnExtensionPackage() = runBlocking {
+        insertManga(LOCAL_SOURCE_ID, SOURCE_URL)
+
+        assertEquals(
+            HomeFeedbackWriteResult.Saved,
+            repository.setHidden(LOCAL_SOURCE_ID, SOURCE_URL, true, 100),
+        )
+
+        val feedback = repository.getBySourceEntry(LOCAL_SOURCE_ID, SOURCE_URL)
+        assertEquals(HomeFeedbackSourceKind.LOCAL, feedback?.sourceKind)
+        assertNull(feedback?.sourcePackageName)
+    }
+
+    @Test
     fun preferenceStanceIsExclusiveAndRepeatedSelectionIsIdempotent() = runBlocking {
         insertManga(SOURCE_ID, SOURCE_URL)
 
@@ -465,10 +479,10 @@ class HomeFeedbackRepositoryImplTest {
             sourceId: Long?,
             block: suspend (HomeFeedbackSourceIdentity) -> T,
         ): T {
-            val identity = if (sourceId == null || sourceId in unresolvedSources) {
-                HomeFeedbackSourceIdentity.Unknown
-            } else {
-                HomeFeedbackSourceIdentity.Extension(sourceId, "$PACKAGE_PREFIX$sourceId")
+            val identity = when {
+                sourceId == null || sourceId in unresolvedSources -> HomeFeedbackSourceIdentity.Unknown
+                sourceId == LOCAL_SOURCE_ID -> HomeFeedbackSourceIdentity.Local
+                else -> HomeFeedbackSourceIdentity.Extension(sourceId, "$PACKAGE_PREFIX$sourceId")
             }
             return block(identity)
         }
@@ -483,6 +497,7 @@ class HomeFeedbackRepositoryImplTest {
     }
 
     private companion object {
+        const val LOCAL_SOURCE_ID = 0L
         const val SOURCE_ID = 42L
         const val OTHER_SOURCE_ID = 84L
         const val SOURCE_URL = "https://source.example/manga/one"
