@@ -9,7 +9,7 @@ CREATE TABLE home_feedback(
         preference_stance IN ('neutral', 'more_like_this', 'not_interested')
     ),
     already_read INTEGER AS Boolean NOT NULL DEFAULT 0 CHECK (already_read IN (0, 1)),
-    hidden INTEGER AS Boolean NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+    is_hidden INTEGER AS Boolean NOT NULL DEFAULT 0 CHECK (is_hidden IN (0, 1)),
     created_at_epoch_ms INTEGER NOT NULL,
     updated_at_epoch_ms INTEGER NOT NULL,
     rebound_at_epoch_ms INTEGER,
@@ -24,7 +24,7 @@ SELECT
     home_feedback.remote_url AS remoteUrl,
     home_feedback.preference_stance AS preferenceStance,
     home_feedback.already_read AS alreadyRead,
-    home_feedback.hidden,
+    home_feedback.is_hidden AS hidden,
     home_feedback.created_at_epoch_ms AS createdAtEpochMs,
     home_feedback.updated_at_epoch_ms AS updatedAtEpochMs,
     home_feedback.rebound_at_epoch_ms AS reboundAtEpochMs,
@@ -64,7 +64,7 @@ AND remote_url = :remoteUrl;
 insertFeedback:
 INSERT INTO home_feedback(
     feedback_id, identity_namespace, source_id, remote_url,
-    preference_stance, already_read, hidden,
+    preference_stance, already_read, is_hidden,
     created_at_epoch_ms, updated_at_epoch_ms, rebound_at_epoch_ms
 )
 VALUES (
@@ -87,6 +87,6 @@ WHERE feedback_id = :feedbackId;
 
 updateHidden:
 UPDATE home_feedback
-SET hidden = :hidden,
+SET is_hidden = :hidden,
     updated_at_epoch_ms = :updatedAtEpochMs
 WHERE feedback_id = :feedbackId;
