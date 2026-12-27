@@ -65,8 +65,6 @@ class HomeFeedbackIncognitoPolicyImplTest {
         extension shouldBe HomeFeedbackSourceIdentity.Extension(42L, "org.example.reader")
         policy.isIncognito(extension) shouldBe true
 
-        policy.isIncognito(extension) shouldBe true
-
         every { extensionPreference.get() } returns emptySet()
         policy.isIncognito(extension) shouldBe false
         every { globalPreference.get() } returns true
