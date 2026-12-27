@@ -3,6 +3,7 @@ import kotlin.Boolean;
 CREATE TABLE home_feedback(
     feedback_id TEXT NOT NULL PRIMARY KEY,
     identity_namespace TEXT NOT NULL,
+    source_package_name TEXT,
     source_id INTEGER NOT NULL,
     remote_url TEXT NOT NULL,
     preference_stance TEXT NOT NULL CHECK (
@@ -20,6 +21,7 @@ getAllFeedback:
 SELECT
     home_feedback.feedback_id AS feedbackId,
     home_feedback.identity_namespace AS identityNamespace,
+    home_feedback.source_package_name AS sourcePackageName,
     home_feedback.source_id AS sourceId,
     home_feedback.remote_url AS remoteUrl,
     home_feedback.preference_stance AS preferenceStance,
@@ -63,12 +65,12 @@ AND remote_url = :remoteUrl;
 
 insertFeedback:
 INSERT INTO home_feedback(
-    feedback_id, identity_namespace, source_id, remote_url,
+    feedback_id, identity_namespace, source_package_name, source_id, remote_url,
     preference_stance, already_read, is_hidden,
     created_at_epoch_ms, updated_at_epoch_ms, rebound_at_epoch_ms
 )
 VALUES (
-    :feedbackId, :identityNamespace, :sourceId, :remoteUrl,
+    :feedbackId, :identityNamespace, :sourcePackageName, :sourceId, :remoteUrl,
     :preferenceStance, :alreadyRead, :hidden,
     :createdAtEpochMs, :updatedAtEpochMs, NULL
 );
@@ -120,3 +122,13 @@ WHERE feedback_id = :feedbackId;
 
 deleteAllFeedback:
 DELETE FROM home_feedback;
+
+
+updateFeedbackBinding:
+UPDATE home_feedback
+SET source_id = :sourceId,
+    remote_url = :remoteUrl,
+    source_package_name = :sourcePackageName,
+    rebound_at_epoch_ms = :reboundAtEpochMs,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE feedback_id = :feedbackId;
