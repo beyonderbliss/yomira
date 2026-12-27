@@ -60,6 +60,8 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Eyeglasses2
 import mihon.icons.materialsymbols.rounded.Settings
 import tachiyomi.domain.source.health.SourceHealthAssessment
+import tachiyomi.domain.source.health.SourceHealthStatus
+import tachiyomi.domain.source.health.SourceOperation
 import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
@@ -435,8 +437,19 @@ private fun SourceSwitchPreference(
         .joinToString(separator = "\n") { assessment ->
             val operation = assessment.operation.name.lowercase().replace('_', ' ')
                 .replaceFirstChar { it.uppercase() }
-            val status = assessment.status.name.lowercase().replace('_', ' ')
-            val confidence = assessment.confidence.name.lowercase()
+            val status = when (assessment.status) {
+                SourceHealthStatus.HEALTHY -> MR.strings.source_health_status_healthy
+                SourceHealthStatus.DEGRADED -> MR.strings.source_health_status_degraded
+                SourceHealthStatus.NETWORK_RESTRICTED -> MR.strings.source_health_status_network_restricted
+                SourceHealthStatus.CHALLENGE_PROTECTED -> MR.strings.source_health_status_challenge
+                SourceHealthStatus.SOURCE_FAILURE -> MR.strings.source_health_status_source_failure
+                SourceHealthStatus.UNKNOWN -> MR.strings.source_health_status_unknown
+            }
+            val confidence = when (assessment.confidence) {
+                tachiyomi.domain.source.health.SourceHealthConfidence.LOW -> MR.strings.source_health_confidence_low
+                tachiyomi.domain.source.health.SourceHealthConfidence.MEDIUM -> MR.strings.source_health_confidence_medium
+                tachiyomi.domain.source.health.SourceHealthConfidence.HIGH -> MR.strings.source_health_confidence_high
+            }
             val context = assessment.networkContext?.let {
                 val vpn = when (it.isVpnActive) {
                     true -> "VPN on"
@@ -445,7 +458,33 @@ private fun SourceSwitchPreference(
                 }
                 "${it.transport.name.lowercase()}, $vpn"
             } ?: "network context unknown"
-            "$operation: $status ($confidence) · $context"
+            val recommendation = when {
+                assessment.isStale -> MR.strings.source_health_recommendation_stale
+                assessment.operation == SourceOperation.IMAGE_DECODE ->
+                    MR.strings.source_health_recommendation_image_decode
+                assessment.operation in setOf(
+                    SourceOperation.PAGE_LIST_CACHE_READ,
+                    SourceOperation.PAGE_LIST_CACHE_WRITE,
+                    SourceOperation.IMAGE_CACHE_READ,
+                    SourceOperation.IMAGE_CACHE_WRITE,
+                ) -> MR.strings.source_health_recommendation_local_cache
+                "RATE_LIMITED" in assessment.reasonCodes ->
+                    MR.strings.source_health_recommendation_rate_limited
+                "NETWORK_ERROR" in assessment.reasonCodes ->
+                    MR.strings.source_health_recommendation_network
+                assessment.status == SourceHealthStatus.NETWORK_RESTRICTED ->
+                    MR.strings.source_health_recommendation_network_restricted
+                assessment.status == SourceHealthStatus.CHALLENGE_PROTECTED ->
+                    MR.strings.source_health_recommendation_challenge
+                assessment.status == SourceHealthStatus.SOURCE_FAILURE ->
+                    MR.strings.source_health_recommendation_source_failure
+                assessment.status == SourceHealthStatus.DEGRADED ->
+                    MR.strings.source_health_recommendation_degraded
+                assessment.status == SourceHealthStatus.HEALTHY ->
+                    MR.strings.source_health_recommendation_healthy
+                else -> MR.strings.source_health_recommendation_unknown
+            }
+            "$operation: ${stringResource(status)} (${stringResource(confidence)}) · $context\n${stringResource(recommendation)}"
         }.ifEmpty {
             stringResource(MR.strings.source_health_no_observations)
         }
