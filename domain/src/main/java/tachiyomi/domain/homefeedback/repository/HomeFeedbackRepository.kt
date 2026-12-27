@@ -45,6 +45,17 @@ interface HomeFeedbackRepository {
         expectedRemoteUrl: String,
     ): HomeFeedbackLifecycleResult
 
+    /** Rebinds an orphan to an existing entry only after explicit user confirmation. */
+    suspend fun rebind(
+        feedbackId: String,
+        expectedSourceId: Long,
+        expectedRemoteUrl: String,
+        targetSourceId: Long,
+        targetRemoteUrl: String,
+        nowEpochMs: Long,
+        confirmed: Boolean,
+    ): HomeFeedbackLifecycleResult
+
     /** Must be called only after the user has explicitly confirmed the destructive action. */
     suspend fun clearAll(confirmed: Boolean): HomeFeedbackLifecycleResult
 }
