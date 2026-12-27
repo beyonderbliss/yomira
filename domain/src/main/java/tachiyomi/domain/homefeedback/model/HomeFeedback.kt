@@ -15,7 +15,10 @@ data class HomeFeedback(
     val feedbackId: String,
     val identityNamespace: String,
     val sourceKind: HomeFeedbackSourceKind,
-    /** Captured extension package for Incognito policy; null for LocalSource. */
+    /**
+     * Captured extension package for Incognito policy; null for LocalSource.
+     * This is policy context only and is never part of the source-entry matching key.
+     */
     val sourcePackageName: String?,
     val sourceId: Long,
     val remoteUrl: String,
