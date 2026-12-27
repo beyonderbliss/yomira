@@ -420,6 +420,18 @@ The implementation is not complete until tests demonstrate all of the following:
 - The evaluator does not trigger retries, source changes, VPN/DNS changes, or migration.
 - Existing observation coverage is still incomplete at some source boundaries; an absent assessment means insufficient captured evidence, not proof of health.
 
+### P1 runtime consumer — Extension details
+
+The first runtime consumer is the existing extension-details screen:
+
+- `ExtensionDetailsViewModel` invokes the deterministic `SourceHealthEvaluator` against the existing local observation repository when a loaded extension's details are subscribed.
+- Results are filtered to source IDs owned by that extension and passed to the existing source rows.
+- Each row presents operation-specific status, confidence, and observed network context. Assessments from different operations or network contexts are not collapsed into one extension-wide health score.
+- The row adds conservative, human-readable next-step guidance for stale evidence, rate limits, network errors/restrictions, challenge responses, repeated deterministic failures, and local cache/image-processing issues. Guidance never changes source settings or initiates recovery.
+- An empty assessment list is presented as “No observations recorded yet”; it is not presented as proof that the source is healthy.
+- Evaluation failures are logged and isolated from extension management. Enable/disable, source preferences, cookies, and uninstall behavior remain unchanged.
+- The view is refreshed when the details state is newly subscribed (for example, after leaving and reopening the screen). No polling, active probes, new repository, or additional network request is introduced.
+
 ### P2 — Source Caretaker
 - Add repository health and trust assessment.
 - Add alternative source discovery.

@@ -29,12 +29,15 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import logcat.LogPriority
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.source.health.SourceHealthAssessment
+import tachiyomi.domain.source.health.SourceHealthEvaluator
 import tachiyomi.domain.source.model.legacyLang
 import kotlin.time.Duration.Companion.seconds
 
@@ -48,6 +51,7 @@ class ExtensionDetailsViewModel(
     private val toggleSource: ToggleSource,
     private val toggleIncognito: ToggleIncognito,
     private val preferences: SourcePreferences,
+    private val sourceHealthEvaluator: SourceHealthEvaluator,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -65,8 +69,14 @@ class ExtensionDetailsViewModel(
             combine(
                 subscribeToSources(extension),
                 preferences.incognitoExtensions.changes().map { pkgName in it }.distinctUntilChanged(),
-            ) { sources, isIncognito ->
-                State.Success(extension = extension, isIncognito = isIncognito, sources = sources)
+                subscribeToHealth(extension),
+            ) { sources, isIncognito, healthAssessments ->
+                State.Success(
+                    extension = extension,
+                    isIncognito = isIncognito,
+                    sources = sources,
+                    healthAssessments = healthAssessments,
+                )
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), State.Loading)
@@ -91,6 +101,19 @@ class ExtensionDetailsViewModel(
                 logcat(LogPriority.ERROR, throwable)
                 emit(listOf())
             }
+    }
+
+    private fun subscribeToHealth(
+        extension: Extension.Loaded,
+    ): Flow<Map<Long, List<SourceHealthAssessment>>> = flow {
+        val sourceIds = extension.sources.map { it.id }.toSet()
+        val assessments = sourceHealthEvaluator.assess()
+            .filter { it.sourceId in sourceIds }
+            .groupBy { it.sourceId }
+        emit(assessments)
+    }.catch { throwable ->
+        logcat(LogPriority.ERROR, throwable)
+        emit(emptyMap())
     }
 
     fun clearCookies() {
@@ -146,6 +169,7 @@ class ExtensionDetailsViewModel(
             val extension: Extension.Loaded,
             val isIncognito: Boolean,
             val sources: List<ExtensionSourceItem>,
+            val healthAssessments: Map<Long, List<SourceHealthAssessment>>,
         ) : State
     }
 }
