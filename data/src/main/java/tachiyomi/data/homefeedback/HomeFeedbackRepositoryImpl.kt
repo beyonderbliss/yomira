@@ -89,16 +89,13 @@ class HomeFeedbackRepositoryImpl(
         require(remoteUrl.isNotBlank()) { "remoteUrl must not be blank" }
         require(nowEpochMs >= 0) { "nowEpochMs must not be negative" }
 
-        // Resolve before locking so extension initialization cannot hold the
-        // preference/feedback serialization boundary while it is unavailable.
-        val sourceIdentity = incognitoPolicy.resolve(sourceId)
+        return incognitoPolicy.withIdentity(sourceId) { sourceIdentity ->
+            incognitoWriteCoordinator.withLock<HomeFeedbackWriteResult> {
+                if (incognitoPolicy.isIncognito(sourceIdentity)) {
+                    return@withLock HomeFeedbackWriteResult.IncognitoBlocked
+                }
 
-        return incognitoWriteCoordinator.withLock<HomeFeedbackWriteResult> {
-            if (incognitoPolicy.isIncognito(sourceIdentity)) {
-                return@withLock HomeFeedbackWriteResult.IncognitoBlocked
-            }
-
-            database.transactionWithResult {
+                database.transactionWithResult {
                 database.home_feedbackQueries
                     .getMangaIdBySourceEntry(sourceId, remoteUrl)
                     .awaitAsOneOrNull()
@@ -172,6 +169,7 @@ class HomeFeedbackRepositoryImpl(
                 }
 
                 HomeFeedbackWriteResult.Saved
+                }
             }
         }
     }
