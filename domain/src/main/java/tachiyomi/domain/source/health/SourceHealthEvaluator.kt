@@ -51,6 +51,19 @@ class SourceHealthEvaluator(
     ): List<SourceHealthAssessment> = evaluate(repository.getRecent(limit), nowEpochMs)
 
     /**
+     * Assess only the requested sources. The repository filters before applying
+     * the limit so busy unrelated sources cannot crowd out this extension's evidence.
+     */
+    suspend fun assessForSources(
+        sourceIds: Set<Long>,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        limit: Long = DEFAULT_READ_LIMIT,
+    ): List<SourceHealthAssessment> {
+        if (sourceIds.isEmpty()) return emptyList()
+        return evaluate(repository.getRecentForSources(sourceIds.sorted(), limit), nowEpochMs)
+    }
+
+    /**
      * Pure evaluation entry point. Kept public so the rules can be tested without storage.
      */
     fun evaluate(
