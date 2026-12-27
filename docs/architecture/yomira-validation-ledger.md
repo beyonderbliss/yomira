@@ -122,3 +122,18 @@ The corrected run `#52097416422` passed Spotless and the new source-scoped repos
 | `verifySqlDelightMigration` | PASS |
 
 This run passed on the exact current PR head after the final-review source corrections. It validates formatting, debug unit tests, and SQLDelight migration verification. It does not validate a privately signed APK or Android device behavior.
+
+
+## Home Feedback Persistence — first validation checkpoint
+
+| Check | Result |
+|---|---|
+| PR | [#11 — Add local Home feedback persistence foundation](https://github.com/beyonderbliss/yomira/pull/11) |
+| Reviewed code head | `5adf349ccc45fea4062657e6a99a404953ecf7a3` |
+| Build & Test run | [#73](https://github.com/beyonderbliss/yomira/actions/runs/52105962772) |
+| `spotlessCheck` | PASS |
+| `testDebugUnitTest` | PASS |
+| `verifySqlDelightMigration` | PASS |
+| APK build / device test | Not performed; consolidated Home batch remains deferred |
+
+Run #73 validates the first persistence implementation on its exact code head. Explicit orphan deletion and confirmed Clear All were added afterward and require fresh validation; see the next checkpoint below.
