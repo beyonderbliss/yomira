@@ -96,79 +96,79 @@ class HomeFeedbackRepositoryImpl(
                 }
 
                 database.transactionWithResult {
-                database.home_feedbackQueries
-                    .getMangaIdBySourceEntry(sourceId, remoteUrl)
-                    .awaitAsOneOrNull()
-                    ?: return@transactionWithResult HomeFeedbackWriteResult.SourceEntryMissing
+                    database.home_feedbackQueries
+                        .getMangaIdBySourceEntry(sourceId, remoteUrl)
+                        .awaitAsOneOrNull()
+                        ?: return@transactionWithResult HomeFeedbackWriteResult.SourceEntryMissing
 
-                val current = database.home_feedbackQueries
-                    .getFeedbackBySourceEntry(sourceId, remoteUrl, ::mapHomeFeedback)
-                    .awaitAsOneOrNull()
+                    val current = database.home_feedbackQueries
+                        .getFeedbackBySourceEntry(sourceId, remoteUrl, ::mapHomeFeedback)
+                        .awaitAsOneOrNull()
 
-                if (current == null) {
-                    val nextPreference = preference ?: HomeFeedbackPreference.NEUTRAL
-                    val nextAlreadyRead = alreadyRead ?: false
-                    val nextHidden = hidden ?: false
+                    if (current == null) {
+                        val nextPreference = preference ?: HomeFeedbackPreference.NEUTRAL
+                        val nextAlreadyRead = alreadyRead ?: false
+                        val nextHidden = hidden ?: false
+
+                        if (
+                            nextPreference == HomeFeedbackPreference.NEUTRAL &&
+                            !nextAlreadyRead &&
+                            !nextHidden
+                        ) {
+                            return@transactionWithResult HomeFeedbackWriteResult.NoChange
+                        }
+
+                        database.home_feedbackQueries.insertFeedback(
+                            feedbackId = UUID.randomUUID().toString(),
+                            identityNamespace = IDENTITY_NAMESPACE,
+                            sourceId = sourceId,
+                            remoteUrl = remoteUrl,
+                            preferenceStance = nextPreference.toStorageValue(),
+                            alreadyRead = nextAlreadyRead,
+                            hidden = nextHidden,
+                            createdAtEpochMs = nowEpochMs,
+                            updatedAtEpochMs = nowEpochMs,
+                        )
+                        return@transactionWithResult HomeFeedbackWriteResult.Saved
+                    }
+
+                    val nextPreference = preference ?: current.preference
+                    val nextAlreadyRead = alreadyRead ?: current.alreadyRead
+                    val nextHidden = hidden ?: current.hidden
 
                     if (
-                        nextPreference == HomeFeedbackPreference.NEUTRAL &&
-                        !nextAlreadyRead &&
-                        !nextHidden
+                        nextPreference == current.preference &&
+                        nextAlreadyRead == current.alreadyRead &&
+                        nextHidden == current.hidden
                     ) {
                         return@transactionWithResult HomeFeedbackWriteResult.NoChange
                     }
 
-                    database.home_feedbackQueries.insertFeedback(
-                        feedbackId = UUID.randomUUID().toString(),
-                        identityNamespace = IDENTITY_NAMESPACE,
-                        sourceId = sourceId,
-                        remoteUrl = remoteUrl,
-                        preferenceStance = nextPreference.toStorageValue(),
-                        alreadyRead = nextAlreadyRead,
-                        hidden = nextHidden,
-                        createdAtEpochMs = nowEpochMs,
-                        updatedAtEpochMs = nowEpochMs,
-                    )
-                    return@transactionWithResult HomeFeedbackWriteResult.Saved
-                }
+                    val updatedAtEpochMs = maxOf(nowEpochMs, current.updatedAtEpochMs + 1)
 
-                val nextPreference = preference ?: current.preference
-                val nextAlreadyRead = alreadyRead ?: current.alreadyRead
-                val nextHidden = hidden ?: current.hidden
+                    if (preference != null) {
+                        database.home_feedbackQueries.updatePreference(
+                            preferenceStance = preference.toStorageValue(),
+                            updatedAtEpochMs = updatedAtEpochMs,
+                            feedbackId = current.feedbackId,
+                        )
+                    }
+                    if (alreadyRead != null) {
+                        database.home_feedbackQueries.updateAlreadyRead(
+                            alreadyRead = alreadyRead,
+                            updatedAtEpochMs = updatedAtEpochMs,
+                            feedbackId = current.feedbackId,
+                        )
+                    }
+                    if (hidden != null) {
+                        database.home_feedbackQueries.updateHidden(
+                            hidden = hidden,
+                            updatedAtEpochMs = updatedAtEpochMs,
+                            feedbackId = current.feedbackId,
+                        )
+                    }
 
-                if (
-                    nextPreference == current.preference &&
-                    nextAlreadyRead == current.alreadyRead &&
-                    nextHidden == current.hidden
-                ) {
-                    return@transactionWithResult HomeFeedbackWriteResult.NoChange
-                }
-
-                val updatedAtEpochMs = maxOf(nowEpochMs, current.updatedAtEpochMs + 1)
-
-                if (preference != null) {
-                    database.home_feedbackQueries.updatePreference(
-                        preferenceStance = preference.toStorageValue(),
-                        updatedAtEpochMs = updatedAtEpochMs,
-                        feedbackId = current.feedbackId,
-                    )
-                }
-                if (alreadyRead != null) {
-                    database.home_feedbackQueries.updateAlreadyRead(
-                        alreadyRead = alreadyRead,
-                        updatedAtEpochMs = updatedAtEpochMs,
-                        feedbackId = current.feedbackId,
-                    )
-                }
-                if (hidden != null) {
-                    database.home_feedbackQueries.updateHidden(
-                        hidden = hidden,
-                        updatedAtEpochMs = updatedAtEpochMs,
-                        feedbackId = current.feedbackId,
-                    )
-                }
-
-                HomeFeedbackWriteResult.Saved
+                    HomeFeedbackWriteResult.Saved
                 }
             }
         }
