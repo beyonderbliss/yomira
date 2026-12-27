@@ -208,7 +208,8 @@ The source review and focused corrections are complete, but the branch has not y
 
 ### Follow-up validation correction — PR #12
 
-- Build & Test run [#101](https://github.com/beyonderbliss/yomira/actions/runs/52114742901) reached `spotlessCheck` and failed only because the `kotlin.time.Clock` import in `HomeTab.kt` was out of the repository's required import order. Unit tests and SQLDelight migration verification were skipped; this run provides no validation evidence for those tasks.
+- Build & Test run [#100](https://github.com/beyonderbliss/yomira/actions/runs/52114742901) reached `spotlessCheck` and failed only because the `kotlin.time.Clock` import in `HomeTab.kt` was out of the repository's required import order. Unit tests and SQLDelight migration verification were skipped; this run provides no validation evidence for those tasks.
 - Corrected the import order in the next source commit.
 - The same review pass aligned the Continue Reading refresh behavior with the Home stale-while-revalidate acceptance criterion: refresh no longer clears the previously displayed item; stale content remains visible while refreshing, and a localized message is shown if refresh fails while a previous item is available.
-- The next Build & Test run on the updated PR head is the validation authority. APK build and Android runtime behavior remain pending for the consolidated Home batch.
+- Build & Test run [#101](https://github.com/beyonderbliss/yomira/actions/runs/52115033249) passed on exact PR head `99dd6c286977e30ba719bc7c6e6772e857c97940`: `spotlessCheck`, `testDebugUnitTest`, and `verifySqlDelightMigration` all passed. This is the current source-validation authority for PR #12.
+- APK build and Android runtime behavior remain pending for the consolidated Home batch.
