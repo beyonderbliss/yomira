@@ -11,6 +11,7 @@ import tachiyomi.data.Database
 import tachiyomi.domain.homefeedback.model.HomeFeedback
 import tachiyomi.domain.homefeedback.model.HomeFeedbackLifecycleResult
 import tachiyomi.domain.homefeedback.model.HomeFeedbackPreference
+import tachiyomi.domain.homefeedback.model.HomeFeedbackSourceKind
 import tachiyomi.domain.homefeedback.model.HomeFeedbackWriteResult
 import tachiyomi.domain.homefeedback.repository.HomeFeedbackRepository
 import tachiyomi.domain.source.service.HomeFeedbackIncognitoPolicy
@@ -112,6 +113,82 @@ class HomeFeedbackRepositoryImpl(
         }
     }
 
+    override suspend fun rebind(
+        feedbackId: String,
+        expectedSourceId: Long,
+        expectedRemoteUrl: String,
+        targetSourceId: Long,
+        targetRemoteUrl: String,
+        nowEpochMs: Long,
+        confirmed: Boolean,
+    ): HomeFeedbackLifecycleResult {
+        if (!confirmed) return HomeFeedbackLifecycleResult.ConfirmationRequired
+        require(feedbackId.isNotBlank()) { "feedbackId must not be blank" }
+        require(expectedRemoteUrl.isNotBlank()) { "expectedRemoteUrl must not be blank" }
+        require(targetRemoteUrl.isNotBlank()) { "targetRemoteUrl must not be blank" }
+        require(nowEpochMs >= 0) { "nowEpochMs must not be negative" }
+
+        return incognitoPolicy.withIdentity(targetSourceId) { targetIdentity ->
+            incognitoWriteCoordinator.withLock {
+                if (incognitoPolicy.isIncognito(targetIdentity)) {
+                    return@withLock HomeFeedbackLifecycleResult.IncognitoBlocked
+                }
+
+                database.transactionWithResult {
+                    val feedback = database.home_feedbackQueries
+                        .getFeedbackById(feedbackId, ::mapHomeFeedback)
+                        .awaitAsOneOrNull()
+                        ?: return@transactionWithResult HomeFeedbackLifecycleResult.NotFound
+
+                    if (
+                        feedback.sourceId != expectedSourceId ||
+                        feedback.remoteUrl != expectedRemoteUrl
+                    ) {
+                        return@transactionWithResult HomeFeedbackLifecycleResult.StaleRecord
+                    }
+
+                    if (!feedback.isOrphaned) {
+                        return@transactionWithResult HomeFeedbackLifecycleResult.NotOrphaned
+                    }
+
+                    val oldIdentity = when (feedback.sourceKind) {
+                        HomeFeedbackSourceKind.LOCAL -> HomeFeedbackSourceIdentity.Local
+                        HomeFeedbackSourceKind.EXTENSION -> feedback.sourcePackageName?.let {
+                            HomeFeedbackSourceIdentity.Extension(feedback.sourceId, it)
+                        } ?: HomeFeedbackSourceIdentity.Unknown
+                    }
+                    if (incognitoPolicy.isIncognito(oldIdentity)) {
+                        return@transactionWithResult HomeFeedbackLifecycleResult.IncognitoBlocked
+                    }
+
+                    database.home_feedbackQueries
+                        .getMangaIdBySourceEntry(targetSourceId, targetRemoteUrl)
+                        .awaitAsOneOrNull()
+                        ?: return@transactionWithResult HomeFeedbackLifecycleResult.TargetMissing
+
+                    val existingTarget = database.home_feedbackQueries
+                        .getFeedbackBySourceEntry(targetSourceId, targetRemoteUrl, ::mapHomeFeedback)
+                        .awaitAsOneOrNull()
+                    if (existingTarget != null && existingTarget.feedbackId != feedbackId) {
+                        return@transactionWithResult HomeFeedbackLifecycleResult.TargetAlreadyBound
+                    }
+
+                    val updatedAtEpochMs = maxOf(nowEpochMs, feedback.updatedAtEpochMs + 1)
+                    database.home_feedbackQueries.updateFeedbackBinding(
+                        sourceId = targetSourceId,
+                        remoteUrl = targetRemoteUrl,
+                        sourceKind = targetIdentity.toStorageValue(),
+                        sourcePackageName = targetIdentity.packageNameOrNull(),
+                        reboundAtEpochMs = updatedAtEpochMs,
+                        updatedAtEpochMs = updatedAtEpochMs,
+                        feedbackId = feedbackId,
+                    )
+                    HomeFeedbackLifecycleResult.Rebound
+                }
+            }
+        }
+    }
+
     override suspend fun clearAll(confirmed: Boolean): HomeFeedbackLifecycleResult {
         if (!confirmed) return HomeFeedbackLifecycleResult.ConfirmationRequired
 
@@ -171,6 +248,8 @@ class HomeFeedbackRepositoryImpl(
                         database.home_feedbackQueries.insertFeedback(
                             feedbackId = UUID.randomUUID().toString(),
                             identityNamespace = IDENTITY_NAMESPACE,
+                            sourceKind = sourceIdentity.toStorageValue(),
+                            sourcePackageName = sourceIdentity.packageNameOrNull(),
                             sourceId = sourceId,
                             remoteUrl = remoteUrl,
                             preferenceStance = nextPreference.toStorageValue(),
@@ -224,6 +303,15 @@ class HomeFeedbackRepositoryImpl(
         }
     }
 
+    private fun HomeFeedbackSourceIdentity.toStorageValue(): String = when (this) {
+        HomeFeedbackSourceIdentity.Local -> "local"
+        is HomeFeedbackSourceIdentity.Extension -> "extension"
+        HomeFeedbackSourceIdentity.Unknown -> error("Unknown source identity cannot be persisted")
+    }
+
+    private fun HomeFeedbackSourceIdentity.packageNameOrNull(): String? =
+        (this as? HomeFeedbackSourceIdentity.Extension)?.packageName
+
     private fun HomeFeedbackPreference.toStorageValue(): String = when (this) {
         HomeFeedbackPreference.NEUTRAL -> "neutral"
         HomeFeedbackPreference.MORE_LIKE_THIS -> "more_like_this"
@@ -233,6 +321,8 @@ class HomeFeedbackRepositoryImpl(
     private fun mapHomeFeedback(
         feedbackId: String,
         identityNamespace: String,
+        sourceKind: String,
+        sourcePackageName: String?,
         sourceId: Long,
         remoteUrl: String,
         preferenceStance: String,
@@ -245,6 +335,12 @@ class HomeFeedbackRepositoryImpl(
     ): HomeFeedback = HomeFeedback(
         feedbackId = feedbackId,
         identityNamespace = identityNamespace,
+        sourceKind = when (sourceKind) {
+            "local" -> HomeFeedbackSourceKind.LOCAL
+            "extension" -> HomeFeedbackSourceKind.EXTENSION
+            else -> error("Unknown Home feedback source kind: $sourceKind")
+        },
+        sourcePackageName = sourcePackageName,
         sourceId = sourceId,
         remoteUrl = remoteUrl,
         preference = when (preferenceStance) {
