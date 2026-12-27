@@ -1,0 +1,224 @@
+package tachiyomi.data.homefeedback
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import tachiyomi.data.Database
+import tachiyomi.data.createTestDatabase
+import tachiyomi.data.manga.MangaRepositoryImpl
+import tachiyomi.domain.homefeedback.model.HomeFeedbackPreference
+import tachiyomi.domain.homefeedback.model.HomeFeedbackWriteResult
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.HomeFeedbackIncognitoPolicy
+import tachiyomi.domain.source.service.HomeFeedbackSourceIdentity
+import tachiyomi.domain.source.service.IncognitoWriteCoordinator
+
+class HomeFeedbackRepositoryImplTest {
+
+    private lateinit var driver: JdbcSqliteDriver
+    private lateinit var database: Database
+    private lateinit var policy: FakeIncognitoPolicy
+    private lateinit var coordinator: IncognitoWriteCoordinator
+    private lateinit var repository: HomeFeedbackRepositoryImpl
+
+    @BeforeEach
+    fun setUp() {
+        driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        database = createTestDatabase(driver)
+        policy = FakeIncognitoPolicy()
+        coordinator = IncognitoWriteCoordinator()
+        repository = HomeFeedbackRepositoryImpl(database, coordinator, policy)
+    }
+
+    @AfterEach
+    fun tearDown() {
+        driver.close()
+    }
+
+    @Test
+    fun setPreference_createsOneAttachedRecordForExactSourceEntry() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+
+        assertEquals(
+            HomeFeedbackWriteResult.Saved,
+            repository.setPreference(
+                SOURCE_ID,
+                SOURCE_URL,
+                HomeFeedbackPreference.MORE_LIKE_THIS,
+                nowEpochMs = 100,
+            ),
+        )
+
+        val feedback = repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)
+        assertNotNull(feedback)
+        assertEquals(HomeFeedbackPreference.MORE_LIKE_THIS, feedback?.preference)
+        assertEquals(SOURCE_ID, feedback?.sourceId)
+        assertEquals(SOURCE_URL, feedback?.remoteUrl)
+        assertNotNull(feedback?.attachedMangaId)
+        assertFalse(feedback?.isOrphaned ?: true)
+        assertEquals(1, repository.getAll().size)
+    }
+
+    @Test
+    fun preferenceStanceIsExclusiveAndRepeatedSelectionIsIdempotent() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+
+        repository.setPreference(SOURCE_ID, SOURCE_URL, HomeFeedbackPreference.MORE_LIKE_THIS, 100)
+        assertEquals(
+            HomeFeedbackWriteResult.Saved,
+            repository.setPreference(SOURCE_ID, SOURCE_URL, HomeFeedbackPreference.NOT_INTERESTED, 90),
+        )
+
+        val changed = repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)
+        assertEquals(HomeFeedbackPreference.NOT_INTERESTED, changed?.preference)
+        assertEquals(101, changed?.updatedAtEpochMs)
+
+        assertEquals(
+            HomeFeedbackWriteResult.NoChange,
+            repository.setPreference(SOURCE_ID, SOURCE_URL, HomeFeedbackPreference.NOT_INTERESTED, 200),
+        )
+        assertEquals(101, repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)?.updatedAtEpochMs)
+    }
+
+    @Test
+    fun alreadyReadAndHiddenRemainIndependentFromPreference() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+
+        repository.setPreference(SOURCE_ID, SOURCE_URL, HomeFeedbackPreference.MORE_LIKE_THIS, 100)
+        repository.setAlreadyRead(SOURCE_ID, SOURCE_URL, true, 110)
+        repository.setHidden(SOURCE_ID, SOURCE_URL, true, 120)
+
+        val feedback = repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)
+        assertEquals(HomeFeedbackPreference.MORE_LIKE_THIS, feedback?.preference)
+        assertEquals(true, feedback?.alreadyRead)
+        assertEquals(true, feedback?.hidden)
+
+        repository.setAlreadyRead(SOURCE_ID, SOURCE_URL, false, 130)
+        val updated = repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)
+        assertEquals(HomeFeedbackPreference.MORE_LIKE_THIS, updated?.preference)
+        assertEquals(false, updated?.alreadyRead)
+        assertEquals(true, updated?.hidden)
+    }
+
+    @Test
+    fun incognitoBlocksMutationWithoutCreatingFeedback() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+        policy.incognitoPackages += PACKAGE_NAME
+
+        assertEquals(
+            HomeFeedbackWriteResult.IncognitoBlocked,
+            repository.setHidden(SOURCE_ID, SOURCE_URL, true, 100),
+        )
+        assertNull(repository.getBySourceEntry(SOURCE_ID, SOURCE_URL))
+    }
+
+    @Test
+    fun missingMangaEntryCannotCreateFeedback() = runBlocking {
+        assertEquals(
+            HomeFeedbackWriteResult.SourceEntryMissing,
+            repository.setHidden(SOURCE_ID, SOURCE_URL, true, 100),
+        )
+        assertTrue(repository.getAll().isEmpty())
+    }
+
+    @Test
+    fun deletingMangaRowRetainsFeedbackAsOrphan() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+        repository.setHidden(SOURCE_ID, SOURCE_URL, true, 100)
+
+        database.mangaQueries.deleteNonLibraryManga(listOf(SOURCE_ID), 0)
+
+        val feedback = repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)
+        assertNotNull(feedback)
+        assertTrue(feedback?.isOrphaned ?: false)
+        assertNull(feedback?.attachedMangaId)
+        assertEquals(true, feedback?.hidden)
+        assertEquals(1, repository.getAll().size)
+    }
+
+    @Test
+    fun sameUrlFromDifferentSourceRemainsASeparateFeedbackSubject() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+        insertManga(OTHER_SOURCE_ID, SOURCE_URL)
+
+        repository.setPreference(SOURCE_ID, SOURCE_URL, HomeFeedbackPreference.MORE_LIKE_THIS, 100)
+        repository.setPreference(OTHER_SOURCE_ID, SOURCE_URL, HomeFeedbackPreference.NOT_INTERESTED, 100)
+
+        assertEquals(2, repository.getAll().size)
+        assertEquals(
+            HomeFeedbackPreference.MORE_LIKE_THIS,
+            repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)?.preference,
+        )
+        assertEquals(
+            HomeFeedbackPreference.NOT_INTERESTED,
+            repository.getBySourceEntry(OTHER_SOURCE_ID, SOURCE_URL)?.preference,
+        )
+    }
+
+    @Test
+    fun defaultStateDoesNotCreateAnEmptyRecord() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+
+        assertEquals(
+            HomeFeedbackWriteResult.NoChange,
+            repository.setPreference(SOURCE_ID, SOURCE_URL, HomeFeedbackPreference.NEUTRAL, 100),
+        )
+        assertEquals(
+            HomeFeedbackWriteResult.NoChange,
+            repository.setAlreadyRead(SOURCE_ID, SOURCE_URL, false, 100),
+        )
+        assertEquals(
+            HomeFeedbackWriteResult.NoChange,
+            repository.setHidden(SOURCE_ID, SOURCE_URL, false, 100),
+        )
+        assertTrue(repository.getAll().isEmpty())
+    }
+
+    private suspend fun insertManga(sourceId: Long, remoteUrl: String) {
+        MangaRepositoryImpl(database).insertNetworkManga(
+            listOf(
+                Manga.create().copy(
+                    source = sourceId,
+                    url = remoteUrl,
+                    title = "Test manga $sourceId",
+                ),
+            ),
+        )
+    }
+
+    private class FakeIncognitoPolicy : HomeFeedbackIncognitoPolicy {
+        val incognitoPackages = mutableSetOf<String>()
+
+        override suspend fun resolve(sourceId: Long?): HomeFeedbackSourceIdentity {
+            return if (sourceId == null) {
+                HomeFeedbackSourceIdentity.Unknown
+            } else {
+                HomeFeedbackSourceIdentity.Extension(sourceId, "$PACKAGE_PREFIX$sourceId")
+            }
+        }
+
+        override fun isIncognito(identity: HomeFeedbackSourceIdentity): Boolean {
+            return when (identity) {
+                HomeFeedbackSourceIdentity.Unknown -> true
+                HomeFeedbackSourceIdentity.Local -> false
+                is HomeFeedbackSourceIdentity.Extension -> identity.packageName in incognitoPackages
+            }
+        }
+    }
+
+    private companion object {
+        const val SOURCE_ID = 42L
+        const val OTHER_SOURCE_ID = 84L
+        const val SOURCE_URL = "https://source.example/manga/one"
+        const val PACKAGE_PREFIX = "extension."
+        const val PACKAGE_NAME = "extension.42"
+    }
+}
