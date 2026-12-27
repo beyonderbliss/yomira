@@ -1253,9 +1253,9 @@ This preserves feedback capability for local manga while preventing an unloaded 
 
 The extension loaded map is updated atomically as a StateFlow map by ExtensionManager, and AndroidSourceManager rebuilds its source map from the loaded extension list. These changes are not governed by the Incognito preference coordinator.
 
-The feedback policy should resolve a stable source/package snapshot before acquiring the preference/database coordinator, without holding the coordinator while awaiting extension initialization. Then, inside the coordinator, read global and per-extension preferences and keep the coordinator through SQL commit/rollback.
+The feedback policy must hold an extension source-identity lease across the preference/database critical section. ExtensionManager already serializes load, unload, and registration/remapping through its private lifecycle mutex; the feedback adapter uses a scoped callback that holds that same mutex while it evaluates Incognito and completes the SQL transaction. The lock order is extension lifecycle lease → shared Incognito preference coordinator → SQL transaction. Extension lifecycle code does not acquire the preference coordinator, so this order introduces no reverse-lock cycle.
 
-The package snapshot is the identity whose preference is checked. If the source cannot be resolved at the start, fail closed. If the extension is unloaded after a valid snapshot, the operation still checks the package name captured for the source rather than reclassifying it as a non-extension. A future implementation must also ensure a source ID cannot silently be rebound to a different package during an in-flight operation; if that invariant is not guaranteed by source ID generation, add an explicit source-identity generation/token or serialize source remapping separately.
+The lease waits for initial extension loading before taking the lifecycle mutex. It resolves the source ID against the loaded extension map while holding that mutex and fails closed if zero or multiple distinct packages claim the ID. The callback remains inside the lease until the feedback transaction commits or rolls back, so an unload or source-ID remapping cannot interleave with the write. LocalSource remains independent of extension lifecycle and is governed by global Incognito only.
 
 ### 19.4 Updated feasibility conclusion
 
@@ -1309,7 +1309,7 @@ The earlier audit statement that both Incognito keys were backed up was incorrec
 - Global Incognito blocks every identity. Local source is otherwise allowed. Extension source is blocked when its captured package belongs to `incognito_extensions`.
 - This adapter does not modify Mihon's existing `GetIncognitoState` behavior.
 - Resolve source identity before acquiring the coordinator. Evaluate preferences only inside the coordinator, then retain the coordinator through the future feedback SQL commit/rollback.
-- Extension install/unload/remapping is not locked by this preference coordinator. The captured package snapshot prevents an unload from turning the same operation into an allow-by-default result; source-ID reuse/remapping still requires a separate identity-generation or lifecycle contract before schema finalization.
+- Extension install/unload/remapping is serialized for the duration of each feedback write through an ExtensionManager lifecycle lease. The lease and Incognito coordinator use the fixed order: lifecycle lease → preference coordinator → SQL transaction. Ambiguous source-ID ownership fails closed.
 
 ### 20.5 Tests added
 
@@ -1364,10 +1364,10 @@ The current Source Health observation call sites may persist sanitized operation
 
 ### 22.2 Repository boundary
 
-- All create/update actions resolve source identity before acquiring the shared coordinator.
-- Unknown/unloaded non-local sources fail closed through the existing feedback-only policy.
-- Source identity is a captured package snapshot; extension load/unload/remapping is not serialized by the preference coordinator. Source-ID remapping therefore remains a separately documented lifecycle limitation and must not be mistaken for a cross-source identity guarantee.
-- Preference evaluation and the complete SQL transaction execute while holding the shared coordinator.
+- All create/update actions enter a scoped source-identity lease before acquiring the shared coordinator.
+- Unknown, unloaded, or ambiguously mapped non-local sources fail closed through the feedback-only policy.
+- The lease uses ExtensionManager's existing lifecycle mutex and remains held through preference evaluation and the complete SQL transaction, preventing extension load/unload/remapping from interleaving with a feedback write.
+- Lock order is lifecycle lease → shared Incognito coordinator → SQL transaction; extension lifecycle code does not acquire the Incognito coordinator.
 - A feedback row can be created only if the exact manga source-entry pair exists inside the transaction.
 - The local manga row ID is derived at read time and is never persisted as feedback identity.
 - Manga deletion leaves feedback intact; exact-pair LEFT JOIN classifies it as orphaned.
