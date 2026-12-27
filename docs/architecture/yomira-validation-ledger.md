@@ -103,3 +103,6 @@ These are source changes after the earlier passing run `c9bf663`. A new Build & 
 
 
 The final review also added the notification-triggered global Incognito reset to the shared coordinator. This is another application-source change after the previous run; validate the latest PR head before closing the review.
+
+
+The first final-review Build & Test attempt on `621e863` (run [#52097160925](https://github.com/beyonderbliss/yomira/actions/runs/52097160925)) stopped at `spotlessCheck` because the new fake repository method in `SourceHealthEvaluatorTest.kt` needed multiline formatting. The exact formatting correction is committed as `c5191f9`. Unit tests and SQLDelight migration verification were skipped by the workflow after the formatting failure. A fresh run on the corrected head is required.
