@@ -1018,3 +1018,100 @@ The following remain deliberately unselected:
 - Any export/import representation.
 
 No SQLDelight schema, migration, generated query, DAO, repository, UI, or runtime behavior is created by this review.
+
+
+## 17. SQLDelight transaction API and Incognito persistence-boundary audit
+
+This section records an implementation audit against the current repository and SQLDelight 2.4.1 runtime API. It does not select feedback column names or authorize a migration.
+
+### 17.1 Verified SQLDelight transaction API
+
+The repository configures SQLDelight with `generateAsync = true` and depends on SQLDelight 2.4.1 async/coroutines extensions. The generated database is used through suspending calls in data repositories.
+
+The version-pinned SQLDelight 2.4.1 `Transacter.kt` exposes `SuspendingTransacter.transaction` and `transactionWithResult`. Its transaction receiver supports:
+- `rollback()` for a transaction with no result.
+- `rollback(returnValue)` for a transaction that must return a typed result after rollback.
+- `afterCommit { ... }` and `afterRollback { ... }` callbacks.
+- Nested transactions scoped to the current transaction.
+
+The implementation catches any `Throwable` thrown inside the transaction body, ends the transaction as unsuccessful, and rethrows it after rollback cleanup. A transaction object must not escape its lambda or its owning thread. The official version-pinned API source is https://raw.githubusercontent.com/sqldelight/sqldelight/2.4.1/runtime/src/commonMain/kotlin/app/cash/sqldelight/Transacter.kt and the corresponding guide is https://raw.githubusercontent.com/sqldelight/sqldelight/2.4.1/docs/common/transactions.md.
+
+### 17.2 Verified repository patterns
+
+Existing source examples:
+- `MangaRepositoryImpl.setMangaCategories`: suspending `database.transaction` groups delete + inserts.
+- `MangaRepositoryImpl.setExcludedScanlators`: transaction groups read/compare/insert/delete.
+- `MangaRepositoryImpl.partialUpdate`: batch updates in one transaction.
+- `MangaRepositoryImpl.insertNetworkManga`: `transactionWithResult` returns a mapped list from a batch.
+- `ChapterRepositoryImpl.updateFromRemote`: `transactionWithResult` groups removals, reads, inserts, and updates.
+- `TrackRepositoryImpl.upsertValues`: batch upserts in one transaction.
+
+This establishes that the project already uses the exact transaction primitives needed for a feedback repository. No custom transaction manager is required.
+
+Error handling elsewhere is not uniform: some methods propagate database errors, some log and return Boolean, and `HistoryRepositoryImpl.upsertHistory` catches and suppresses exceptions. Feedback persistence must not silently suppress failures or treat them as success. Cancellation must be rethrown, not converted to a storage error.
+
+### 17.3 Rollback and rebind implementation implications
+
+A typed rebind operation can use `database.transactionWithResult` and call `rollback(RebindResult.TargetMissing)`, `rollback(RebindResult.StaleRecord)`, or `rollback(RebindResult.TargetAlreadyBound)` after any earlier reads/writes in that transaction. A thrown SQL constraint exception also causes rollback automatically.
+
+The unique source-entry constraint remains the final collision guard. Application preflight checks improve the user-facing result but are not a replacement for the database constraint.
+
+Required tests:
+1. Seed a feedback row; in one transaction update its binding, then invoke typed rollback. Verify the old pair and every state field remain unchanged.
+2. Throw a sentinel exception after the first write. Verify the exception propagates and the transaction leaves no partial state.
+3. Register `afterRollback` and `afterCommit`; verify only the matching callback runs.
+4. Rebind to a pair already held by another feedback row. Verify conflict result and that both records remain unchanged.
+5. Simulate stale expected old identity and missing target. Verify rollback and no mutation.
+6. Cancel a suspending transaction after a write. Verify rollback and cancellation propagation.
+7. Verify observers/queries only see committed state, not intermediate transactional writes.
+
+### 17.4 Current Incognito implementation boundary
+
+Verified current behavior:
+- `GetIncognitoState.await(sourceId)` checks global `BasePreferences.incognitoMode`; for a non-null source it resolves the extension package through `ExtensionManager` and checks membership in `SourcePreferences.incognitoExtensions`.
+- `GetIncognitoState.subscribe(sourceId)` combines global preference changes, per-extension preference changes, and extension package flow changes.
+- `await` is a point-in-time read, not a lock or transaction with the SQL database.
+- When `ExtensionManager.getExtensionPackage(sourceId)` returns null, `await` currently returns false after the global check; the per-extension preference cannot be resolved from that source ID in this state.
+- `ReaderViewModel.init` snapshots the result once into a Boolean. Reader progress/history/tracker paths later consult that cached Boolean. `ReaderActivity` observes only global Incognito changes and finishes when global mode changes to disabled; the inspected observer does not react to per-extension preference changes.
+- `BasePreferences.incognitoMode` and `SourcePreferences.incognitoExtensions` are exposed as Preference properties. `ToggleIncognito` mutates the per-extension set. The audit has not yet established every mutation call site for the global and per-extension preferences; do not assume every writer passes through one coordinator.
+
+The existing reader snapshot is not a safe implementation template for new Home feedback writes. A feedback write must re-evaluate the policy at its own persistence boundary rather than reusing a screen/reader initialization snapshot.
+
+### 17.5 Layer boundary and concurrency limitation
+
+The data module depends on domain and core modules, not on the app module. `GetIncognitoState` lives in app. The data repository must not import or directly depend on app classes.
+
+A viable dependency direction is a small policy interface in domain, implemented/bound in app using `GetIncognitoState`, then injected into the data repository. The repository can invoke the policy immediately before its SQL mutation and fail closed for a confirmed Incognito state.
+
+However, a policy read immediately before the transaction is still a snapshot. It cannot guarantee strict serialization against a concurrent preference change unless all relevant Incognito mutations and feedback writes participate in the same coordinator/lock. Current Preference properties are public, and the complete set of write call sites has not yet been proven to use a shared coordinator.
+
+Therefore two possible product semantics must remain distinct:
+- **Boundary snapshot semantics:** if Incognito is active when the repository checks immediately before the write, reject the write. A preference toggle racing after that check may not cancel an already-started transaction.
+- **Strict serialized semantics:** Incognito toggles and feedback writes acquire the same coordinator; whichever obtains it first defines ordering. This requires routing every global and per-extension Incognito mutation through that coordinator and verifying no bypasses remain.
+
+Do not claim strict serialized privacy until every preference mutation path is audited and covered by tests. The current evidence supports the boundary snapshot as an implementable minimum, but the stronger guarantee remains unproven.
+
+### 17.6 Incognito test plan
+
+Policy tests:
+- Global Incognito enabled blocks every source.
+- Global Incognito disabled + package in per-extension set blocks that source.
+- Global disabled + package absent allows a known, resolvable non-Incognito source.
+- Preference changes are reflected by the next write check.
+- Extension package mapping changes are reflected by the next check.
+- Unknown/unloaded extension behavior is explicit; current `GetIncognitoState.await` returns false for unresolved package after checking global mode. Decide whether feedback should preserve this behavior or use a stricter fail-closed rule before implementation.
+
+Repository boundary tests:
+- Active Incognito means create/update/rebind perform no feedback mutation.
+- Inactive Incognito allows the mutation.
+- Rebind checks both old and target source policy if source identity changes.
+- A toggle between UI action creation and repository invocation is observed by the repository check.
+- If strict serialized semantics are selected, race tests prove the shared coordinator orders preference toggles and SQL writes and no direct preference writer bypasses it.
+
+### 17.7 Test infrastructure status
+
+The inspected tree contains no `data/src/test` or `data/src/androidTest` test files. The data module build file configures SQLDelight and production dependencies but has no explicit test driver or testImplementation entries. The app module has JUnit Jupiter, MockK, Kotest assertions, and coroutines-test configured for unit tests; these do not automatically provide a real SQLDelight test driver to the data module.
+
+Before implementation, choose a test harness that exercises the generated Database schema and real SQLite transaction behavior. Preferred direction is a data-module repository test using an in-memory SQLite driver compatible with the generated suspending database. If that cannot run in local JVM tests with the existing AndroidX bundled driver, add the smallest supported test-only driver/dependency or use an Android instrumentation test; do not substitute mocked query calls for rollback proof.
+
+No data-layer tests, Incognito tests, SQLDelight schema, migration, repository, policy interface, or application code were created in this audit.
