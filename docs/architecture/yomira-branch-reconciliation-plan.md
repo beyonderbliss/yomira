@@ -272,4 +272,13 @@ Source observation persistence is best-effort with respect to failures, but `Sou
 - `testDebugUnitTest`: passed
 - `verifySqlDelightMigration`: passed
 
-This run includes the source-scoped Source Health query and the notification Incognito writer correction. It passed on the exact current PR head. No APK build or Android device test was performed. PR #10 remains open and draft pending explicit product-owner acceptance of the application identity transition and merge authorization.
+This run includes the source-scoped Source Health query and the notification Incognito writer correction. It passed on the exact current PR head. No APK build or Android device test was performed. PR #10 was merged into `main` on 2026-12-27 after Nyx accepted the application identity transition and explicitly authorized the merge. Squash merge commit: `fd3bd9c13ce876ad71198b68ff0b5631da303d94`.
+
+
+### 8.13 PR #10 merge and private build controller alignment — 2026-12-27
+
+- PR #10 was merged into `main` by squash after explicit product-owner authorization.
+- Merge commit: `fd3bd9c13ce876ad71198b68ff0b5631da303d94`.
+- The PR head had a fresh successful Build & Test run #52098529439 on exact SHA `a4c483e431a232bcb2c88d97b7952c5bb07c2d40`.
+- The private controller `beyonderbliss/yomira-build/.github/workflows/yomira-development.yml` now defaults `source_ref` to `main`; the change was verified on private repository main at blob `ffd5ee1f7890360f86fffd02c497262bd931af4f`.
+- No APK build or Android device test was triggered. The consolidated Home batch build remains deferred.
