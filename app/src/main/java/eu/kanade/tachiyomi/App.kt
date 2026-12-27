@@ -73,6 +73,7 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.source.service.IncognitoWriteCoordinator
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.widget.WidgetManager
@@ -91,6 +92,8 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     @Inject private lateinit var preferenceStore: PreferenceStore
 
     @Inject private lateinit var basePreferences: BasePreferences
+
+    @Inject private lateinit var incognitoWriteCoordinator: IncognitoWriteCoordinator
 
     @Inject private lateinit var privacyPreferences: PrivacyPreferences
 
@@ -307,7 +310,18 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         private var registered = false
 
         override fun onReceive(context: Context, intent: Intent) {
-            basePreferences.incognitoMode.set(false)
+            val pendingResult = goAsync()
+            scope.launch {
+                try {
+                    incognitoWriteCoordinator.withLock {
+                        basePreferences.incognitoMode.set(false)
+                    }
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Failed to disable Incognito Mode from notification" }
+                } finally {
+                    pendingResult.finish()
+                }
+            }
         }
 
         fun register() {
