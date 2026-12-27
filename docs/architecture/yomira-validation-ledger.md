@@ -19,7 +19,7 @@ A stage is validated only when its required check passes on the exact commit bei
 | Stage | Required evidence | What it proves |
 |---|---|---|
 | Pull request targeting `main` | **Build & Test** | Formatting, debug unit tests, and SQLDelight migration verification for relevant code changes. |
-| Ready integration batch / milestone | **Yomira Integration Check** (manual) | Repository-wide `./gradlew check` on the selected branch and exact commit. |
+| Ready integration batch / milestone | **Yomira Integration Check** (manual) | Repository-wide `./gradlew check verifySqlDelightMigration` on the selected branch and exact commit. |
 | Installable Android test build | **Private Development Build** in `yomira-build`, only when approved | The selected source ref can produce a privately signed development APK. |
 | Device readiness | **Android smoke test** | The APK installs/updates and tested behavior works on an actual device. CI alone cannot prove this. |
 
@@ -39,7 +39,7 @@ Never label a stage PASS based on a different branch or an older SHA.
 
 - `Build & Test` runs only on pull requests targeting `main` and matching its path filters.
 - Integration and feature branch pushes do not trigger Actions.
-- `Yomira Integration Check` is manual and runs `./gradlew check`.
+- `Yomira Integration Check` is manual and runs `./gradlew check verifySqlDelightMigration`.
 - Public validation does not assemble or publish APKs or expose signing secrets.
 - APK signing and private development artifacts belong in `beyonderbliss/yomira-build` and require explicit approval.
 - Device smoke testing is a separate product-readiness check, not another GitHub Actions workflow.
@@ -90,3 +90,13 @@ This sequence is conditional. Documentation-only work uses proportionate review 
 | APK build / device test | Not required for this source-validation stage; not performed |
 
 The run completed successfully on the exact PR #10 head. This validates formatting, debug unit tests, and SQLDelight migration verification for this combined baseline. It does not validate a privately signed APK or Android device behavior. A later source commit requires fresh validation under the rule above.
+
+
+## Final review follow-up — pending validation
+
+The final review identified and corrected two issues after the previously validated baseline:
+
+- Removed the duplicate public-repository development signing workflow and its public workflow guide. APK signing and artifact production remain exclusively in the private `beyonderbliss/yomira-build` controller.
+- Added source-scoped Source Health retrieval. Extension Details now filters by its own source IDs in SQL before applying the 1,000-event limit, so other busy extensions cannot crowd out its observations.
+
+These are source changes after the earlier passing run `c9bf663`. A new Build & Test run on the current PR head is required; the earlier PASS does not validate these follow-up changes.
