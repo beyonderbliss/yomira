@@ -1336,3 +1336,8 @@ Source Health is an operational diagnostic system, not a taste or preference mod
 The Incognito write coordinator and feedback-only source policy are a separate boundary: they serialize known preference writes and fail closed for unresolved feedback source identities. They do not change Mihon's existing `GetIncognitoState`, Reader lifecycle, route, banner, or keyboard behavior. When a feedback repository is added, it must retain the same coordinator through SQL commit/rollback; no feedback persistence schema or repository is introduced by this contract update.
 
 See [Yomira Source Health Contract](source-health-contract.md) for the diagnostic evidence model and its operational boundaries.
+
+
+### 19.1 Diagnostic events are not personalization evidence
+
+The current Source Health observation call sites may persist sanitized operational events while Incognito is active. These events are not reading history or taste signals and are excluded from the Home Personalization profile by contract. The existing Mihon Incognito guards for progress, history, and tracker updates remain unchanged. This does mean Incognito is not currently a zero-diagnostic-trace mode; suppressing Source Health events during Incognito would require a separate explicit privacy decision and dedicated tests.
