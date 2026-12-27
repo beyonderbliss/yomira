@@ -257,3 +257,8 @@ The earlier Build & Test PASS on `c9bf663` remains valid for that exact earlier 
 ### 8.10 Complete global Incognito writer coverage
 
 The final review found one additional global writer: the system notification action handled by `App.DisableIncognitoReceiver`. It previously wrote `incognitoMode` directly. The receiver now uses `goAsync()` and the same app-scoped `IncognitoWriteCoordinator`, then finishes the pending broadcast in a `finally` block. The global More switch, relaunch reset, notification reset, per-extension toggle, and app-preference restore now all route through the shared coordinator. This correction requires fresh CI validation.
+
+
+### 8.11 Reader-path performance watch item
+
+Source observation persistence is best-effort with respect to failures, but `SourceObservationService.observe` currently awaits the local SQL insert at its call site. Reader page-list/image and cache call sites therefore wait for the diagnostic insert to complete. This is not a correctness blocker established by the current tests, but it is a performance risk to measure during the later consolidated Android smoke test. Watch first-page latency, rapid page turns, and multi-page load-ahead. If measurable contention appears, move writes behind a bounded, best-effort queue without allowing diagnostics to backpressure the reader.
