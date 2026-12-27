@@ -57,6 +57,27 @@ class SourceObservationRepositoryImplTest {
     }
 
     @Test
+    fun getRecentForSources_filtersBeforeApplyingLimit() = runBlocking {
+        val unrelatedLatest = event(
+            eventId = "unrelated-latest",
+            occurredAtEpochMs = 1_700_000_000_002,
+            sourceId = 99L,
+        )
+        val requestedOlder = event(
+            eventId = "requested-older",
+            occurredAtEpochMs = 1_700_000_000_001,
+            sourceId = 42L,
+        )
+
+        repository.recordBatch(listOf(unrelatedLatest, requestedOlder))
+
+        assertEquals(
+            listOf(requestedOlder),
+            repository.getRecentForSources(sourceIds = listOf(42L), limit = 1),
+        )
+    }
+
+    @Test
     fun getRecent_rejectsLimitsOutsideSupportedRange() {
         assertThrows(IllegalArgumentException::class.java) {
             runBlocking { repository.getRecent(limit = 0) }
@@ -105,10 +126,11 @@ class SourceObservationRepositoryImplTest {
         occurredAtEpochMs: Long,
         networkContext: NetworkContextSnapshot? = null,
         cacheContext: CacheContext? = null,
+        sourceId: Long = 42L,
     ) = SourceHealthEvent(
         eventId = eventId,
         correlationId = "correlation-$eventId",
-        sourceId = 42L,
+        sourceId = sourceId,
         extensionId = "test.extension",
         operation = SourceOperation.PAGE_LIST,
         occurredAtEpochMs = occurredAtEpochMs,
