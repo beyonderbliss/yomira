@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import logcat.LogPriority
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import tachiyomi.core.common.util.system.logcat
@@ -154,7 +155,9 @@ class ExtensionDetailsViewModel(
 
     fun toggleIncognito(enable: Boolean) {
         successState?.extension?.pkgName?.let { packageName ->
-            toggleIncognito.await(packageName, enable)
+            viewModelScope.launch {
+                toggleIncognito.await(packageName, enable)
+            }
         }
     }
 
