@@ -484,11 +484,11 @@ private fun SourceSwitchPreference(
                     SourceOperation.IMAGE_CACHE_WRITE,
                 ) -> "local_cache"
                 "RATE_LIMITED" in assessment.reasonCodes -> "rate_limited"
-                "NETWORK_ERROR" in assessment.reasonCodes -> "network"
                 assessment.status == SourceHealthStatus.NETWORK_RESTRICTED -> "network_restricted"
                 assessment.status == SourceHealthStatus.CHALLENGE_PROTECTED -> "challenge"
                 assessment.status == SourceHealthStatus.SOURCE_FAILURE -> "source_failure"
                 assessment.status == SourceHealthStatus.DEGRADED -> "degraded"
+                "NETWORK_ERROR" in assessment.reasonCodes -> "network"
                 assessment.status == SourceHealthStatus.HEALTHY -> "healthy"
                 else -> "unknown"
             }
