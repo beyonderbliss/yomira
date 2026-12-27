@@ -43,7 +43,7 @@ SELECT
     home_feedback.remote_url AS remoteUrl,
     home_feedback.preference_stance AS preferenceStance,
     home_feedback.already_read AS alreadyRead,
-    home_feedback.hidden,
+    home_feedback.is_hidden AS hidden,
     home_feedback.created_at_epoch_ms AS createdAtEpochMs,
     home_feedback.updated_at_epoch_ms AS updatedAtEpochMs,
     home_feedback.rebound_at_epoch_ms AS reboundAtEpochMs,
