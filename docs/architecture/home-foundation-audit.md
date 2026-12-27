@@ -630,3 +630,14 @@ The previous §28.1 statement that both Incognito keys are included in app backu
 - Backup compatibility: global app-state key remains excluded and extension preference remains eligible.
 
 These tests are present in source. Their CI execution is not yet verified. There is no feedback repository or SQL transaction yet, so lock retention through feedback commit/rollback remains a future repository-level test. No schema, migration, APK build, or device test was performed.
+
+
+### 30.5 CI validation result
+
+- Workflow: **Build & Test**, run [#52089208967](https://github.com/beyonderbliss/yomira/actions/runs/52089208967).
+- Tested head: `bf8f78a70700a23d19565ed6b18299dbb800ead9`.
+- Spotless: **passed**.
+- `testDebugUnitTest`: **passed**, including the added coordinator ordering, source-policy, restore-serialization, and backup compatibility tests.
+- `verifySqlDelightMigration`: **passed**.
+- Overall job: **success**.
+- This validates the implementation and current test coverage. It does not validate a feedback SQL transaction because no feedback repository or schema exists yet; that test remains required when persistence is introduced.
