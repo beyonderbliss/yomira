@@ -1,0 +1,145 @@
+import kotlin.Boolean;
+
+CREATE TABLE home_feedback(
+    feedback_id TEXT NOT NULL PRIMARY KEY,
+    identity_namespace TEXT NOT NULL,
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('local', 'extension')),
+    source_package_name TEXT,
+    source_id INTEGER NOT NULL,
+    remote_url TEXT NOT NULL,
+    preference_stance TEXT NOT NULL CHECK (
+        preference_stance IN ('neutral', 'more_like_this', 'not_interested')
+    ),
+    already_read INTEGER AS Boolean NOT NULL DEFAULT 0 CHECK (already_read IN (0, 1)),
+    is_hidden INTEGER AS Boolean NOT NULL DEFAULT 0 CHECK (is_hidden IN (0, 1)),
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL,
+    rebound_at_epoch_ms INTEGER,
+    CHECK (
+        (source_kind = 'local' AND source_package_name IS NULL) OR
+        (source_kind = 'extension' AND source_package_name IS NOT NULL)
+    ),
+    UNIQUE(source_id, remote_url)
+);
+
+getAllFeedback:
+SELECT
+    home_feedback.feedback_id AS feedbackId,
+    home_feedback.identity_namespace AS identityNamespace,
+    home_feedback.source_kind AS sourceKind,
+    home_feedback.source_package_name AS sourcePackageName,
+    home_feedback.source_id AS sourceId,
+    home_feedback.remote_url AS remoteUrl,
+    home_feedback.preference_stance AS preferenceStance,
+    home_feedback.already_read AS alreadyRead,
+    home_feedback.is_hidden AS hidden,
+    home_feedback.created_at_epoch_ms AS createdAtEpochMs,
+    home_feedback.updated_at_epoch_ms AS updatedAtEpochMs,
+    home_feedback.rebound_at_epoch_ms AS reboundAtEpochMs,
+    manga.id AS attachedMangaId
+FROM home_feedback
+LEFT JOIN manga
+    ON manga.source_id = home_feedback.source_id
+    AND manga.remote_url = home_feedback.remote_url
+ORDER BY home_feedback.updated_at_epoch_ms DESC, home_feedback.feedback_id;
+
+getFeedbackBySourceEntry:
+SELECT
+    home_feedback.feedback_id AS feedbackId,
+    home_feedback.identity_namespace AS identityNamespace,
+    home_feedback.source_kind AS sourceKind,
+    home_feedback.source_package_name AS sourcePackageName,
+    home_feedback.source_id AS sourceId,
+    home_feedback.remote_url AS remoteUrl,
+    home_feedback.preference_stance AS preferenceStance,
+    home_feedback.already_read AS alreadyRead,
+    home_feedback.is_hidden AS hidden,
+    home_feedback.created_at_epoch_ms AS createdAtEpochMs,
+    home_feedback.updated_at_epoch_ms AS updatedAtEpochMs,
+    home_feedback.rebound_at_epoch_ms AS reboundAtEpochMs,
+    manga.id AS attachedMangaId
+FROM home_feedback
+LEFT JOIN manga
+    ON manga.source_id = home_feedback.source_id
+    AND manga.remote_url = home_feedback.remote_url
+WHERE home_feedback.source_id = :sourceId
+AND home_feedback.remote_url = :remoteUrl;
+
+getMangaIdBySourceEntry:
+SELECT id
+FROM manga
+WHERE source_id = :sourceId
+AND remote_url = :remoteUrl;
+
+insertFeedback:
+INSERT INTO home_feedback(
+    feedback_id, identity_namespace, source_kind, source_package_name, source_id, remote_url,
+    preference_stance, already_read, is_hidden,
+    created_at_epoch_ms, updated_at_epoch_ms, rebound_at_epoch_ms
+)
+VALUES (
+    :feedbackId, :identityNamespace, :sourceKind, :sourcePackageName, :sourceId, :remoteUrl,
+    :preferenceStance, :alreadyRead, :hidden,
+    :createdAtEpochMs, :updatedAtEpochMs, NULL
+);
+
+updatePreference:
+UPDATE home_feedback
+SET preference_stance = :preferenceStance,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE feedback_id = :feedbackId;
+
+updateAlreadyRead:
+UPDATE home_feedback
+SET already_read = :alreadyRead,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE feedback_id = :feedbackId;
+
+updateHidden:
+UPDATE home_feedback
+SET is_hidden = :hidden,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE feedback_id = :feedbackId;
+
+
+getFeedbackById:
+SELECT
+    home_feedback.feedback_id AS feedbackId,
+    home_feedback.identity_namespace AS identityNamespace,
+    home_feedback.source_kind AS sourceKind,
+    home_feedback.source_package_name AS sourcePackageName,
+    home_feedback.source_id AS sourceId,
+    home_feedback.remote_url AS remoteUrl,
+    home_feedback.preference_stance AS preferenceStance,
+    home_feedback.already_read AS alreadyRead,
+    home_feedback.is_hidden AS hidden,
+    home_feedback.created_at_epoch_ms AS createdAtEpochMs,
+    home_feedback.updated_at_epoch_ms AS updatedAtEpochMs,
+    home_feedback.rebound_at_epoch_ms AS reboundAtEpochMs,
+    manga.id AS attachedMangaId
+FROM home_feedback
+LEFT JOIN manga
+    ON manga.source_id = home_feedback.source_id
+    AND manga.remote_url = home_feedback.remote_url
+WHERE home_feedback.feedback_id = :feedbackId;
+
+getFeedbackCount:
+SELECT COUNT(*) FROM home_feedback;
+
+deleteFeedbackById:
+DELETE FROM home_feedback
+WHERE feedback_id = :feedbackId;
+
+deleteAllFeedback:
+DELETE FROM home_feedback;
+
+
+updateFeedbackBinding:
+UPDATE home_feedback
+SET source_id = :sourceId,
+    remote_url = :remoteUrl,
+    source_kind = :sourceKind,
+    source_package_name = :sourcePackageName,
+    rebound_at_epoch_ms = :reboundAtEpochMs,
+    updated_at_epoch_ms = :updatedAtEpochMs
+WHERE feedback_id = :feedbackId;

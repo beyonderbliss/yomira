@@ -1,0 +1,23 @@
+-- Home feedback is Yomira-owned and local-only. It intentionally has no
+-- foreign key to manga so Clear Database cannot erase explicit user feedback.
+CREATE TABLE home_feedback(
+    feedback_id TEXT NOT NULL PRIMARY KEY,
+    identity_namespace TEXT NOT NULL,
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('local', 'extension')),
+    source_package_name TEXT,
+    source_id INTEGER NOT NULL,
+    remote_url TEXT NOT NULL,
+    preference_stance TEXT NOT NULL CHECK (
+        preference_stance IN ('neutral', 'more_like_this', 'not_interested')
+    ),
+    already_read INTEGER NOT NULL DEFAULT 0 CHECK (already_read IN (0, 1)),
+    is_hidden INTEGER NOT NULL DEFAULT 0 CHECK (is_hidden IN (0, 1)),
+    created_at_epoch_ms INTEGER NOT NULL,
+    updated_at_epoch_ms INTEGER NOT NULL,
+    rebound_at_epoch_ms INTEGER,
+    CHECK (
+        (source_kind = 'local' AND source_package_name IS NULL) OR
+        (source_kind = 'extension' AND source_package_name IS NOT NULL)
+    ),
+    UNIQUE(source_id, remote_url)
+);

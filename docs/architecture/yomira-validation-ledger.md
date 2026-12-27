@@ -122,3 +122,60 @@ The corrected run `#52097416422` passed Spotless and the new source-scoped repos
 | `verifySqlDelightMigration` | PASS |
 
 This run passed on the exact current PR head after the final-review source corrections. It validates formatting, debug unit tests, and SQLDelight migration verification. It does not validate a privately signed APK or Android device behavior.
+
+
+## Home Feedback Persistence — first validation checkpoint
+
+| Check | Result |
+|---|---|
+| PR | [#11 — Add local Home feedback persistence foundation](https://github.com/beyonderbliss/yomira/pull/11) |
+| Reviewed code head | `5adf349ccc45fea4062657e6a99a404953ecf7a3` |
+| Build & Test run | [#73](https://github.com/beyonderbliss/yomira/actions/runs/52105962772) |
+| `spotlessCheck` | PASS |
+| `testDebugUnitTest` | PASS |
+| `verifySqlDelightMigration` | PASS |
+| APK build / device test | Not performed; consolidated Home batch remains deferred |
+
+Run #73 validates the first persistence implementation on its exact code head. Explicit orphan deletion and confirmed Clear All were added afterward and require fresh validation; see the next checkpoint below.
+
+
+## Home Feedback Persistence — SQLDelight parser correction
+
+| Check | Result |
+|---|---|
+| PR | [#11 — Add local Home feedback persistence foundation](https://github.com/beyonderbliss/yomira/pull/11) |
+| Failed run | [#93](https://github.com/beyonderbliss/yomira/actions/runs/52108059560) |
+| Failed stage | `:data:generateDebugDatabaseInterface` during `testDebugUnitTest` setup |
+| Root cause | In `home_feedback.sq` and migration `24.sqm`, a table-level `CHECK` constraint appeared before the remaining column declarations. SQLDelight's parser expected another table constraint at that point and rejected `remote_url`. |
+| Correction | Moved the source-kind/package consistency `CHECK` after all column declarations in both the SQLDelight schema and migration. Column-level checks and the unique `(source_id, remote_url)` constraint remain unchanged. |
+| Corrective commit | `6a61ffe7d2e1d40acf850278c44f7d945296cd1c` (schema and migration correction; contract note follows) |
+| Follow-up validation | [#94](https://github.com/beyonderbliss/yomira/actions/runs/52108530079) — CANCELLED; superseded by subsequent PR synchronize runs |
+
+Run #93 passed `spotlessCheck` but failed before executing repository unit tests. `verifySqlDelightMigration` was skipped as a consequence. The corrected source and migration now share the same valid table-constraint ordering; Run #94 is the required fresh evidence and must pass all three PR checks before this persistence slice is considered validated.
+
+
+## Home Feedback Persistence — lifecycle validation and final review
+
+| Run | Commit | Result | Evidence |
+|---|---|---|---|
+| #94 | `6a61ffe7d2e1d40acf850278c44f7d945296cd1c` | CANCELLED | A documentation commit synchronized while the run was active, causing GitHub Actions to supersede/cancel it. No validation conclusion was claimed from this run. |
+| #95 | `19dd5e650122dfa64a299c7462b13b96bd0c38b5` | FAILED | Spotless passed; unit-test compilation exposed Kotlin generic inference in the rebind coordinator block. |
+| #96 | `4c868e96da42690b28e6b2346082a194eb29ff3c` | FAILED | Spotless passed; the generic type was corrected, then compilation exposed a missing `HomeFeedbackSourceIdentity` import. |
+| #97 | `5581767c675ff38930cf7b9fd6b70c89e5271c91` | PASS | [Build & Test #97](https://github.com/beyonderbliss/yomira/actions/runs/52110622790): Spotless, debug unit tests, and SQLDelight migration verification passed. |
+| #98 | `f269ce88eeebe2829cd1f1a34e7a2efd4208bbf4` | PASS | [Build & Test #98](https://github.com/beyonderbliss/yomira/actions/runs/52111763148): Spotless, debug unit tests, and SQLDelight migration verification passed on the exact current PR head. |
+
+### Corrections recorded
+
+- Run #95: explicitly typed the coordinator result as `HomeFeedbackLifecycleResult` to prevent the first return branch from narrowing the generic result type.
+- Run #96: imported `HomeFeedbackSourceIdentity` from `tachiyomi.domain.source.service`.
+- Run #98: added a repository regression test proving that setting preference to `NEUTRAL` preserves the independent `alreadyRead` and `hidden` dimensions.
+
+Run #98 is the current validation authority for PR #11. Run #73 remains an earlier checkpoint only; Runs #93, #95, and #96 are retained as resolved failure history, and Run #94 as a cancelled attempt. The PR head at this checkpoint is `f269ce88eeebe2829cd1f1a34e7a2efd4208bbf4`.
+
+### Review scope and remaining limitation
+
+The final source review rechecked the additive migration, exact-pair LEFT JOIN identity, repository transaction boundaries, extension lifecycle lease, Incognito coordinator ordering, orphan deletion, confirmed Clear All, confirmed rebind, and state-dimension independence. No blocking defect was found.
+
+A focused concurrency test against ExtensionManager's actual install/unload listener is still absent. The implementation uses the same `loadMutex` for the identity lease and extension lifecycle mutations; current tests cover the policy adapter and repository ordering, but do not directly race the real listener against an in-flight feedback transaction. Keep this as a non-blocking test-hardening follow-up rather than claiming it has been tested.
+
+No APK build or Android device test was performed; the consolidated Home batch validation remains deferred.
