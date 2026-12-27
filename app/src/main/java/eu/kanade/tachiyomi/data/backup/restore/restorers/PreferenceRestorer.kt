@@ -22,25 +22,32 @@ import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.source.service.IncognitoWriteCoordinator
 
 @Inject
 class PreferenceRestorer(
     private val context: Context,
     private val getCategories: GetCategories,
     private val preferenceStore: PreferenceStore,
+    private val incognitoWriteCoordinator: IncognitoWriteCoordinator,
 ) {
     suspend fun restoreApp(
         preferences: List<BackupPreference>,
         backupCategories: List<BackupCategory>?,
     ) {
-        restorePreferences(
-            preferences,
-            preferenceStore,
-            backupCategories,
-        )
+        restoreAppPreferences(preferences, backupCategories)
 
         LibraryUpdateWorker.setupTask(context)
         BackupCreateWorker.setupTask(context)
+    }
+
+    internal suspend fun restoreAppPreferences(
+        preferences: List<BackupPreference>,
+        backupCategories: List<BackupCategory>?,
+    ) {
+        incognitoWriteCoordinator.withLock {
+            restorePreferences(preferences, preferenceStore, backupCategories)
+        }
     }
 
     suspend fun restoreSource(preferences: List<BackupSourcePreferences>) {
