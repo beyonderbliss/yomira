@@ -223,3 +223,16 @@ The restored `home-personalization-contract.md` is a proposed local-first contra
 ### 8.5 Validation boundary
 
 The historical CI run cited in PR #8 validated its earlier source head `bf8f78a70700a23d19565ed6b18299dbb800ead9`; it is not proof for this combined branch. The integrated baseline must be validated on its own current head. No APK build or Android device test is claimed in this record.
+
+
+### 8.6 Combined baseline validation — PASS
+
+- Pull request: [#10](https://github.com/beyonderbliss/yomira/pull/10)
+- Validated head: `c9bf6633229981df568eb6195d4fb52ab43e85ee`
+- Build & Test run: [#52095440746](https://github.com/beyonderbliss/yomira/actions/runs/52095440746)
+- Workflow conclusion: `success`
+- `spotlessCheck`: passed
+- `testDebugUnitTest`: passed
+- `verifySqlDelightMigration`: passed
+
+This is exact-commit evidence for the combined source baseline. It does not constitute APK build or Android device validation. The validation ledger is updated accordingly. No merge into `main` is performed by this reconciliation.
