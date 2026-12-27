@@ -33,6 +33,7 @@ import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.StatsRoute
 import mihon.core.navigation.SupportUsRoute
 import mihon.presentation.core.util.isTabletUi
+import tachiyomi.domain.source.service.IncognitoWriteCoordinator
 
 @Composable
 fun MoreTab() {
@@ -69,10 +70,22 @@ fun MoreTab() {
 class MoreViewModel(
     private val downloadManager: DownloadManager,
     preferences: BasePreferences,
+    private val incognitoWriteCoordinator: IncognitoWriteCoordinator,
 ) : ViewModel() {
 
     var downloadedOnly by preferences.downloadedOnly.asState(viewModelScope)
-    var incognitoMode by preferences.incognitoMode.asState(viewModelScope)
+
+    private val incognitoModePreference = preferences.incognitoMode
+    private val incognitoModeState = incognitoModePreference.asState(viewModelScope)
+    var incognitoMode: Boolean
+        get() = incognitoModeState.value
+        set(value) {
+            viewModelScope.launch {
+                incognitoWriteCoordinator.withLock {
+                    incognitoModePreference.set(value)
+                }
+            }
+        }
 
     private var _downloadQueueState: MutableStateFlow<DownloadQueueState> = MutableStateFlow(DownloadQueueState.Stopped)
     val downloadQueueState: StateFlow<DownloadQueueState> = _downloadQueueState.asStateFlow()
