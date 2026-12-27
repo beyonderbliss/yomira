@@ -1,6 +1,7 @@
 package tachiyomi.data.homefeedback
 
 import app.cash.sqldelight.async.coroutines.awaitAsList
+import app.cash.sqldelight.async.coroutines.awaitAsOne
 import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
@@ -8,6 +9,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import tachiyomi.data.Database
 import tachiyomi.domain.homefeedback.model.HomeFeedback
+import tachiyomi.domain.homefeedback.model.HomeFeedbackLifecycleResult
 import tachiyomi.domain.homefeedback.model.HomeFeedbackPreference
 import tachiyomi.domain.homefeedback.model.HomeFeedbackWriteResult
 import tachiyomi.domain.homefeedback.repository.HomeFeedbackRepository
@@ -76,6 +78,54 @@ class HomeFeedbackRepositoryImpl(
             nowEpochMs = nowEpochMs,
             hidden = hidden,
         )
+    }
+
+    override suspend fun deleteOrphan(
+        feedbackId: String,
+        expectedSourceId: Long,
+        expectedRemoteUrl: String,
+    ): HomeFeedbackLifecycleResult {
+        require(feedbackId.isNotBlank()) { "feedbackId must not be blank" }
+        require(expectedRemoteUrl.isNotBlank()) { "expectedRemoteUrl must not be blank" }
+
+        return incognitoWriteCoordinator.withLock {
+            database.transactionWithResult {
+                val feedback = database.home_feedbackQueries
+                    .getFeedbackById(feedbackId, ::mapHomeFeedback)
+                    .awaitAsOneOrNull()
+                    ?: return@transactionWithResult HomeFeedbackLifecycleResult.NotFound
+
+                if (
+                    feedback.sourceId != expectedSourceId ||
+                    feedback.remoteUrl != expectedRemoteUrl
+                ) {
+                    return@transactionWithResult HomeFeedbackLifecycleResult.StaleRecord
+                }
+
+                if (!feedback.isOrphaned) {
+                    return@transactionWithResult HomeFeedbackLifecycleResult.NotOrphaned
+                }
+
+                database.home_feedbackQueries.deleteFeedbackById(feedbackId)
+                HomeFeedbackLifecycleResult.Deleted
+            }
+        }
+    }
+
+    override suspend fun clearAll(confirmed: Boolean): HomeFeedbackLifecycleResult {
+        if (!confirmed) return HomeFeedbackLifecycleResult.ConfirmationRequired
+
+        return incognitoWriteCoordinator.withLock {
+            database.transactionWithResult {
+                val recordCount = database.home_feedbackQueries.getFeedbackCount().awaitAsOne()
+                if (recordCount == 0L) {
+                    return@transactionWithResult HomeFeedbackLifecycleResult.NoChange
+                }
+
+                database.home_feedbackQueries.deleteAllFeedback()
+                HomeFeedbackLifecycleResult.Cleared(recordCount)
+            }
+        }
     }
 
     private suspend fun mutate(
