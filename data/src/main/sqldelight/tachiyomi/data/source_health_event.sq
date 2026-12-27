@@ -86,6 +86,33 @@ FROM source_health_event
 ORDER BY occurred_at_epoch_ms DESC
 LIMIT :limit;
 
+getRecentEventsForSources:
+SELECT
+    event_id AS eventId,
+    correlation_id AS correlationId,
+    source_id AS sourceId,
+    extension_id AS extensionId,
+    operation,
+    occurred_at_epoch_ms AS occurredAtEpochMs,
+    duration_ms AS durationMs,
+    outcome,
+    failure_class AS failureClass,
+    http_status_code AS httpStatusCode,
+    exception_type AS exceptionType,
+    network_transport AS networkTransport,
+    is_vpn_active AS isVpnActive,
+    is_network_validated AS isNetworkValidated,
+    is_doh_configured AS isDohConfigured,
+    doh_provider_id AS dohProviderId,
+    cache_used AS cacheUsed,
+    cache_hit AS cacheHit,
+    attempt_number AS attemptNumber,
+    origin
+FROM source_health_event
+WHERE source_id IN :sourceIds
+ORDER BY occurred_at_epoch_ms DESC
+LIMIT :limit;
+
 deleteOlderThan:
 DELETE FROM source_health_event
 WHERE occurred_at_epoch_ms < :cutoffEpochMs;
