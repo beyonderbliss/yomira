@@ -430,3 +430,43 @@ The formal proposal is recorded in `docs/architecture/home-personalization-contr
 - Keep feedback out of Mihon's current backup format; dedicated Yomira export/import remains a separate future design.
 
 This is a source/documentation audit and domain contract proposal only. No SQLDelight schema, migration, DAO, repository, UI, app code, or backup behavior was changed.
+
+
+## 26. SQLDelight feedback storage options review — 2026-12-27
+
+### 26.1 Verified repository baseline
+
+- SQLDelight plugin/dependency version: 2.4.1.
+- SQLite dialect: 3.38.
+- Schema source directory: data/src/main/sqldelight/tachiyomi/data/.
+- Sequential migration files currently end at 22.sqm.
+- PR workflow .github/workflows/build.yml includes ./gradlew verifySqlDelightMigration.
+- manga has local integer primary key and UNIQUE(source_id, remote_url).
+- chapter, history, manga_track, manga_category, and excluded_scanlator contain local manga-ID relationships; several use ON DELETE CASCADE.
+- Migrations 19 and 22 rebuild existing core tables and recreate views. An independent feedback table avoids adding another reason to rebuild those tables.
+
+### 26.2 Options compared
+
+The formal comparison is in docs/architecture/home-personalization-contract.md §16:
+
+- Option A: one independent feedback table — smallest model that preserves stable feedback ID, source-entry identity, state dimensions, and orphan lifecycle.
+- Option B: feedback row plus binding table — adds a join and transaction complexity without a current one-to-many binding requirement.
+- Option C: current-state table plus append-only event log — useful only if audit history/undo/sync becomes a real product requirement.
+- Option D: durable source identity plus nullable local manga FK — possible with SET NULL but duplicates a derivable pointer and introduces synchronization/coupling.
+- Option E: source-entry pair as primary key — conflicts with stable feedback-record identity across rebind.
+
+### 26.3 Bounded technical conclusion
+
+**Preferred candidate, not final approval:** Option A, with a UUID feedback primary key, exact (source_id, remote_url) unique composite constraint, no FK to manga, and atomic in-place rebind.
+
+The unique composite constraint doubles as the exact lookup index; a duplicate non-unique index is unnecessary. Keep the source-entry fields NOT NULL and enforce valid state values. Do not use a partial unique index for non-neutral records, because neutral records still reserve the source-entry identity.
+
+No FK is safer than CASCADE, RESTRICT, or SET NULL for the first version. The source pair is the durable identity; attachment is derived by exact lookup. SET NULL remains a possible future optimization only if a local-row cache is justified by measured performance.
+
+### 26.4 Migration and validation boundary
+
+If the candidate is approved later, the likely migration is additive: new feedback .sq file plus the next sequential .sqm after the migration head rechecked at implementation time (currently 22, so 23 would be expected). No existing Mihon table/view/backup model should be changed for the initial feature.
+
+Validation must include migration verification, state-machine tests, exact identity/orphan/rebind tests, collision/rollback tests, and Incognito persistence-boundary tests. No build, CI, or migration validation was run for this documentation review.
+
+No schema, migration, DAO, repository, UI, or app code was changed.
