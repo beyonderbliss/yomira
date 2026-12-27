@@ -465,3 +465,27 @@ Version 1 does not:
 6. Alternative discovery does not authorize migration.
 7. Migration requires validation and explicit user approval.
 8. The core reader remains functional without AI or cloud services.
+
+
+## 16. Home Personalization and Source Health boundary
+
+Home Personalization and Source Health are related only through a narrow, future-facing availability boundary. They must not become one scoring system.
+
+- Source Health assessments describe observed operational behavior scoped to a source, operation, and observed network context. They are diagnostic evidence, not user preference, quality endorsement, popularity, or proof that two source entries represent the same manga.
+- `HEALTHY`, `DEGRADED`, `NETWORK_RESTRICTED`, `CHALLENGE_PROTECTED`, `SOURCE_FAILURE`, and `UNKNOWN` must never be converted into positive/negative taste signals or ranking weights.
+- The current Home foundation and its local reading sections remain independent of Source Health availability. No Source Health evaluator call, extension request, retry, network probe, VPN action, or source migration is introduced by Home Personalization.
+- A future discovery surface may consult a verified, fresh, operation-relevant assessment only as optional availability context or an eligibility constraint. Missing or stale evidence remains unknown; it must not be treated as healthy or unavailable.
+- Source Health events must not be repurposed as reading-history, preference, or feedback events. They contain no manga content and do not establish that the user liked, disliked, completed, or abandoned an entry.
+- Source-specific manga identity remains separate from operational source identity. A health assessment for one source entry must not transfer to another extension or be used as cross-source manga identity evidence.
+
+### 16.1 Incognito boundary for Home feedback
+
+Home feedback has a separate persistence boundary and must not change Mihon's existing Incognito behavior:
+
+- Existing `GetIncognitoState`, Reader lifecycle, route behavior, banner, and keyboard semantics remain unchanged.
+- Known Incognito preference writers (global More switch, per-extension toggle, relaunch reset, and app-preference restore) serialize through the app-scoped `IncognitoWriteCoordinator`.
+- The feedback-only `HomeFeedbackIncognitoPolicy` resolves a source identity before acquiring the coordinator; unresolved/non-local sources fail closed. The policy is evaluated while holding the coordinator.
+- Once feedback persistence is implemented, the same coordinator must remain held through the complete SQL transaction, including commit, rollback, and cancellation. The current foundation does not yet include a feedback repository or feedback table, so it does not claim that this transaction boundary is already exercised.
+- Source Health observation and evaluation do not acquire the Home feedback coordinator and do not change Incognito preferences.
+
+This separation allows Home Personalization to respect Incognito without coupling the Source Health evaluator to preference or recommendation logic.
