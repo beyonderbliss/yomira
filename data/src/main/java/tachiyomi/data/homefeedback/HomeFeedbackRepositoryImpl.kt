@@ -129,7 +129,7 @@ class HomeFeedbackRepositoryImpl(
         require(nowEpochMs >= 0) { "nowEpochMs must not be negative" }
 
         return incognitoPolicy.withIdentity(targetSourceId) { targetIdentity ->
-            incognitoWriteCoordinator.withLock {
+            incognitoWriteCoordinator.withLock<HomeFeedbackLifecycleResult> {
                 if (incognitoPolicy.isIncognito(targetIdentity)) {
                     return@withLock HomeFeedbackLifecycleResult.IncognitoBlocked
                 }
