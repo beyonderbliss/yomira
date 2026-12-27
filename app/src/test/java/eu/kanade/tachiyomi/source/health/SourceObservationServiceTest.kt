@@ -117,6 +117,11 @@ class SourceObservationServiceTest {
 
         override suspend fun getRecent(limit: Long): List<SourceHealthEvent> = emptyList()
 
+        override suspend fun getRecentForSources(
+            sourceIds: List<Long>,
+            limit: Long,
+        ): List<SourceHealthEvent> = emptyList()
+
         override suspend fun prune(nowEpochMs: Long) = Unit
 
         override suspend fun clearAll() = Unit
