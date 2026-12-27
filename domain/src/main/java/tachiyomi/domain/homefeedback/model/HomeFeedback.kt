@@ -6,9 +6,15 @@ enum class HomeFeedbackPreference {
     NOT_INTERESTED,
 }
 
+enum class HomeFeedbackSourceKind {
+    LOCAL,
+    EXTENSION,
+}
+
 data class HomeFeedback(
     val feedbackId: String,
     val identityNamespace: String,
+    val sourceKind: HomeFeedbackSourceKind,
     /** Captured extension package for Incognito policy; null for LocalSource. */
     val sourcePackageName: String?,
     val sourceId: Long,
