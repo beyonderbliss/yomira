@@ -1392,8 +1392,8 @@ The repository slice contains local reads and the three state mutations: prefere
 
 ## 23. PR #11 implementation review — 2026-12-27
 
-**Reviewed code head:** `5adf349ccc45fea4062657e6a99a404953ecf7a3`  
-**Validation:** Build & Test run #73 — PASS on the exact reviewed code head (`spotlessCheck`, `testDebugUnitTest`, `verifySqlDelightMigration`).  
+**Final reviewed code head:** `f269ce88eeebe2829cd1f1a34e7a2efd4208bbf4`  
+**Validation:** Build & Test run #98 — PASS on the exact final reviewed code head (`spotlessCheck`, `testDebugUnitTest`, `verifySqlDelightMigration`). Earlier runs #73 and #97 are historical checkpoints; #93, #95, and #96 failed and were corrected, while #94 was cancelled.  
 **Review outcome:** No blocking defect found in the reviewed persistence path. PR #11 remains a draft pending product-owner merge authorization.
 
 ### 23.1 Verified implementation properties
@@ -1405,7 +1405,7 @@ The repository slice contains local reads and the three state mutations: prefere
 - The Incognito coordinator remains held through the suspending SQL transaction.
 - Extension package identity is held stable through the ExtensionManager lifecycle mutex; the lock order is lifecycle lease → Incognito coordinator → SQL transaction.
 - Unresolved or ambiguous extension identity fails closed. The existing Mihon Incognito behavior is not changed.
-- Real in-memory SQLite tests cover exact identity, independent dimensions, idempotency, Incognito ordering, orphan retention, and transaction rollback.
+- Real in-memory SQLite tests cover exact identity, independent dimensions including resetting preference to Neutral without changing Already read/Hidden, idempotency, Incognito ordering, orphan retention/deletion, confirmed rebind/Clear All, and transaction rollback.
 
 ### 23.2 Review limitations retained for follow-up
 
