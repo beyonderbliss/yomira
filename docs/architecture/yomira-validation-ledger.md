@@ -100,3 +100,6 @@ The final review identified and corrected two issues after the previously valida
 - Added source-scoped Source Health retrieval. Extension Details now filters by its own source IDs in SQL before applying the 1,000-event limit, so other busy extensions cannot crowd out its observations.
 
 These are source changes after the earlier passing run `c9bf663`. A new Build & Test run on the current PR head is required; the earlier PASS does not validate these follow-up changes.
+
+
+The final review also added the notification-triggered global Incognito reset to the shared coordinator. This is another application-source change after the previous run; validate the latest PR head before closing the review.
