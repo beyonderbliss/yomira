@@ -489,3 +489,10 @@ Home feedback has a separate persistence boundary and must not change Mihon's ex
 - Source Health observation and evaluation do not acquire the Home feedback coordinator and do not change Incognito preferences.
 
 This separation allows Home Personalization to respect Incognito without coupling the Source Health evaluator to preference or recommendation logic.
+
+
+### 16.2 Incognito and diagnostic observations — explicit limitation
+
+The current Source Health observation implementation is not gated by `GetIncognitoState`. Reader/page-loader/cache call sites can therefore persist sanitized operational events while Incognito is active. The event model records source/operation/time/outcome and limited diagnostic context; it does not store manga titles, chapter URLs, page content, cookies, or credentials.
+
+This does **not** change Mihon's existing Incognito guards for reading progress, history, or tracker updates, and Source Health events are not inputs to Home Personalization. However, it means Incognito is not currently a guarantee of zero local diagnostic traces. Whether Incognito should suppress Source Health observations as well is a separate product/privacy decision and must not be silently changed as part of the Home feedback coordinator work.
