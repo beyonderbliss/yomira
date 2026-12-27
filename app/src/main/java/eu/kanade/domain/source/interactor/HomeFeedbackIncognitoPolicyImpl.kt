@@ -11,7 +11,7 @@ import tachiyomi.domain.source.service.HomeFeedbackIncognitoPolicy
 import tachiyomi.domain.source.service.HomeFeedbackSourceIdentity
 import tachiyomi.source.local.LocalSource
 
-/** Resolves source identity from the loaded extension map for Home feedback. */
+/** Holds a stable loaded-source identity while Home feedback is checked and persisted. */
 @Inject
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
@@ -21,12 +21,19 @@ class HomeFeedbackIncognitoPolicyImpl(
     private val extensionManager: ExtensionManager,
 ) : HomeFeedbackIncognitoPolicy {
 
-    override suspend fun resolve(sourceId: Long?): HomeFeedbackSourceIdentity {
-        if (sourceId == null) return HomeFeedbackSourceIdentity.Unknown
-        if (sourceId == LocalSource.ID) return HomeFeedbackSourceIdentity.Local
-        val packageName = extensionManager.getExtensionPackage(sourceId)
-            ?: return HomeFeedbackSourceIdentity.Unknown
-        return HomeFeedbackSourceIdentity.Extension(sourceId, packageName)
+    override suspend fun <T> withIdentity(
+        sourceId: Long?,
+        block: suspend (HomeFeedbackSourceIdentity) -> T,
+    ): T {
+        if (sourceId == null) return block(HomeFeedbackSourceIdentity.Unknown)
+        if (sourceId == LocalSource.ID) return block(HomeFeedbackSourceIdentity.Local)
+
+        return extensionManager.withExtensionPackageForSource(sourceId) { packageName ->
+            val identity = packageName?.let {
+                HomeFeedbackSourceIdentity.Extension(sourceId, it)
+            } ?: HomeFeedbackSourceIdentity.Unknown
+            block(identity)
+        }
     }
 
     /** Must be evaluated while holding IncognitoWriteCoordinator. */
