@@ -3,6 +3,7 @@
 CREATE TABLE home_feedback(
     feedback_id TEXT NOT NULL PRIMARY KEY,
     identity_namespace TEXT NOT NULL,
+    source_package_name TEXT,
     source_id INTEGER NOT NULL,
     remote_url TEXT NOT NULL,
     preference_stance TEXT NOT NULL CHECK (
