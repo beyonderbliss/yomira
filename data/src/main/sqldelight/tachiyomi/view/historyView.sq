@@ -65,3 +65,23 @@ ON chapter.id = history.chapter_id
 WHERE history.read_at IS NOT NULL
 ORDER BY history.read_at DESC
 LIMIT 1;
+
+
+recentlyRead:
+SELECT
+id,
+mangaId,
+chapterId,
+title,
+thumbnailUrl,
+sourceId,
+favorite,
+coverLastModified,
+chapterNumber,
+readAt,
+readDuration
+FROM historyView
+WHERE historyView.readAt IS NOT NULL
+AND maxReadAtChapterId = historyView.chapterId
+ORDER BY readAt DESC
+LIMIT 5;
