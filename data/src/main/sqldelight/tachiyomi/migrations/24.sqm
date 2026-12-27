@@ -9,7 +9,7 @@ CREATE TABLE home_feedback(
         preference_stance IN ('neutral', 'more_like_this', 'not_interested')
     ),
     already_read INTEGER NOT NULL DEFAULT 0 CHECK (already_read IN (0, 1)),
-    hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+    is_hidden INTEGER NOT NULL DEFAULT 0 CHECK (is_hidden IN (0, 1)),
     created_at_epoch_ms INTEGER NOT NULL,
     updated_at_epoch_ms INTEGER NOT NULL,
     rebound_at_epoch_ms INTEGER,
