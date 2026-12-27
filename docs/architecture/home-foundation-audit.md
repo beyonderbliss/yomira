@@ -517,10 +517,11 @@ No schema, migration, repository, policy interface, test, or runtime behavior ch
 ### 28.1 Verified writers
 
 - Per-extension UI callback: `ExtensionDetailsScreen` → `ExtensionDetailsViewModel.toggleIncognito` → `ToggleIncognito.await` → `SourcePreferences.incognitoExtensions.getAndSet`.
-- Global direct runtime setter located: `MainActivity` resets `BasePreferences.incognitoMode` to false on relaunch.
-- No global enable switch found in inspected SettingsAdvanced, SettingsSecurity, Reader settings, or MainActivity UI.
+- Global user-facing switch: `MoreScreen` → `MoreViewModel.incognitoMode` → `PreferenceMutableState` directly writes the global preference.
+- Global relaunch reset: `MainActivity` resets `BasePreferences.incognitoMode` to false on relaunch.
+- No additional global enable switch was found in the inspected SettingsAdvanced, SettingsSecurity, or Reader settings.
 - Important additional writer: `PreferenceRestorer.restoreApp` can restore both keys through generic `PreferenceStore.getBoolean(key).set` / `getStringSet(key).set`.
-- `PreferenceBackupCreator` includes both keys in ordinary app preference backups because neither key is app-state-prefixed or private-prefixed.
+- Global `incognito_mode` is app-state-prefixed and excluded by `PreferenceBackupCreator`; ordinary `incognito_extensions` is eligible for app backup.
 
 ### 28.2 Read-only paths / compatibility boundaries
 
@@ -538,10 +539,11 @@ Do not change these Mihon UI/Reader/navigation semantics for Home feedback.
 
 Strict serialization of known Incognito preference writes against feedback writes is feasible without changing existing user-visible Mihon behavior, if all known writers share one app-scoped coordinator:
 
-1. ToggleIncognito read-modify-write becomes suspending and coordinator-protected.
-2. MainActivity's existing relaunch reset is protected by the same coordinator.
-3. PreferenceRestorer.restoreApp protects restore of both Incognito keys as one serialized operation.
-4. Feedback persistence holds the same coordinator from policy snapshot through SQL commit/rollback.
+1. The global More switch writes through the coordinator while retaining its existing observed state.
+2. ToggleIncognito read-modify-write becomes suspending and coordinator-protected.
+3. MainActivity's existing relaunch reset is protected by the same coordinator.
+4. PreferenceRestorer.restoreApp protects the full app-preference restore operation. The current backup restores `incognito_extensions`, not global `incognito_mode`.
+5. Feedback persistence holds the same coordinator from policy snapshot through SQL commit/rollback.
 
 The backup format, values, reset-on-relaunch, switch behavior, route navigation, Reader behavior, banner, and keyboard behavior remain unchanged. The only intended difference is deterministic ordering and prevention of lost concurrent per-extension set updates.
 
@@ -590,3 +592,41 @@ ExtensionManager loaded-map and AndroidSourceManager source-map updates are inde
 The strict preference-write coordinator remains feasible without changing Mihon user-visible behavior. It does not lock extension installation/uninstallation. The feedback-only source policy must fail closed for unresolved non-local sources while continuing to allow LocalSource when global Incognito is off.
 
 No implementation, tests, schema, migration, or app behavior changed.
+
+
+## 30. Incognito coordinator and feedback policy implementation — 2026-12-27
+
+**Status:** Implemented on `feature/home-personalization-foundation`; no schema or migration.
+
+### 30.1 Shared coordinator and mutation paths
+
+- Added app-scoped `IncognitoWriteCoordinator` in the domain module. Its suspending critical section is held until the caller returns and is released in `finally`.
+- Routed the global More switch setter, MainActivity relaunch reset, per-extension ToggleIncognito read-modify-write, and `PreferenceRestorer.restoreApp` through the same instance.
+- The More switch still observes the existing Preference Flow. Its write now runs in `viewModelScope` rather than mutating the Preference directly from the Compose state delegate.
+- The per-extension switch likewise launches the now-suspending use case from `viewModelScope`.
+- App restore is serialized as a whole. Source-specific preference restore remains separate because it uses a different per-source SharedPreferences store.
+
+### 30.2 Backup finding corrected
+
+The previous §28.1 statement that both Incognito keys are included in app backups was incorrect:
+- `incognito_mode` is app-state-prefixed and excluded by the backup creator.
+- `incognito_extensions` is included and can be restored.
+- A test now protects this compatibility boundary. Backup models and wire format are unchanged.
+
+### 30.3 Feedback-only source policy
+
+- Domain exposes `HomeFeedbackIncognitoPolicy` and a source identity snapshot type.
+- App adapter resolves LocalSource directly; other IDs must resolve to a currently loaded extension package. Null and unresolved IDs become Unknown.
+- Unknown fails closed. Global Incognito blocks all sources. LocalSource checks only global state. Extension identities check global state and the captured package membership.
+- Source resolution happens before coordinator acquisition; preference evaluation must happen inside the coordinator. Future feedback persistence must hold the coordinator through the SQL transaction.
+- The adapter does not alter Mihon's existing `GetIncognitoState`.
+- Extension lifecycle is not serialized. Captured package identity avoids reclassifying an unload as non-Incognito; source ID reuse/remapping still needs an explicit identity-generation/lifecycle decision before schema finalization.
+
+### 30.4 Tests added
+
+- Coordinator ordering: feedback-first and Incognito-first.
+- Policy: unknown/unloaded, LocalSource, active extension package membership, global override.
+- Restore: app preference restore waits for the coordinator before applying `incognito_extensions`.
+- Backup compatibility: global app-state key remains excluded and extension preference remains eligible.
+
+These tests are present in source. Their CI execution is not yet verified. There is no feedback repository or SQL transaction yet, so lock retention through feedback commit/rollback remains a future repository-level test. No schema, migration, APK build, or device test was performed.

@@ -143,6 +143,7 @@ import tachiyomi.core.common.Constants
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.release.interactor.GetApplicationRelease
+import tachiyomi.domain.source.service.IncognitoWriteCoordinator
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
@@ -163,6 +164,8 @@ class MainActivity : BaseActivity() {
     @Inject private lateinit var libraryPreferences: LibraryPreferences
 
     @Inject private lateinit var preferences: BasePreferences
+
+    @Inject private lateinit var incognitoWriteCoordinator: IncognitoWriteCoordinator
 
     @Inject private lateinit var downloadCache: DownloadCache
 
@@ -275,7 +278,9 @@ class MainActivity : BaseActivity() {
                         handleIntentAction(intent, navigator, resultEventBus)
 
                         // Reset Incognito Mode on relaunch
-                        preferences.incognitoMode.set(false)
+                        incognitoWriteCoordinator.withLock {
+                            preferences.incognitoMode.set(false)
+                        }
                     }
                 }
 

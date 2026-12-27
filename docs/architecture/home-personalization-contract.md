@@ -1133,14 +1133,15 @@ This is the explicit user-facing per-extension mutation path located in the insp
 
 **Global preference**
 1. `BasePreferences.incognitoMode` is a public `Preference<Boolean>` backed by key `incognito_mode`.
-2. The explicit direct setter located in app runtime code is `MainActivity` resetting it to false on app relaunch.
-3. No current global enable switch was found in the inspected SettingsAdvanced, SettingsSecurity, Reader settings, or MainActivity UI. Do not infer a user-facing global enable action from the existence of this preference alone.
+2. The global user-facing switch is exposed by `MoreScreen` and written by `MoreViewModel` through `PreferenceMutableState`; `MainActivity` also resets it to false on app relaunch.
+3. No additional global enable switch was found in the inspected SettingsAdvanced, SettingsSecurity, or Reader settings.
 
 **Backup restore is another real mutation path**
 - `PreferenceBackupCreator.createApp` serializes app preferences except app-state keys and optionally private keys.
-- Neither `incognito_mode` nor `incognito_extensions` uses the app-state prefix or private prefix, so both are eligible for ordinary app preference backup.
+- `BasePreferences.incognitoMode` is created with `Preference.appStateKey("incognito_mode")`, so `PreferenceBackupCreator.createApp` excludes it from ordinary app preference backups.
+- `SourcePreferences.incognitoExtensions` uses the ordinary key `incognito_extensions`, so it is included in app preference backups unless another backup filter excludes it.
 - `PreferenceRestorer.restoreApp` calls generic `restorePreferences`; the Boolean and StringSet branches call `preferenceStore.getBoolean(key).set(value)` and `preferenceStore.getStringSet(key).set(value)`.
-- Therefore backup restore can write both Incognito preferences without passing through `ToggleIncognito`. This is an important bypass if only the UI toggle is coordinated.
+- Therefore backup restore can write `incognito_extensions` without passing through `ToggleIncognito`. The current backup format does not restore global `incognito_mode`.
 - Source extension configurable preferences use a separate per-source SharedPreferences store; that is not the app-level `incognito_extensions` set.
 
 ### 18.2 Read-only consumers and behavior that must remain unchanged
@@ -1161,10 +1162,11 @@ A Home feedback coordinator must not change Reader's snapshot/lifecycle semantic
 
 It is not enough to add a mutex only inside the feedback repository. Every known writer must use the same coordinator:
 
-1. Per-extension toggle: make the toggle operation suspending and execute its read-modify-write under the coordinator.
-2. MainActivity relaunch reset: execute the existing `set(false)` under the same coordinator, preserving its current timing relative to app launch.
-3. App preference restore: coordinate the app restore operation that can write either Incognito key. The simplest safe boundary is around `restorePreferences` within `restoreApp`, so a feedback write cannot observe a half-restored pair of global/per-extension values. Keep the serialized backup representation unchanged.
-4. Feedback create/update/rebind: acquire the same coordinator, read the effective Incognito inputs, and perform the SQL transaction before releasing it.
+1. Global More switch: replace the direct `PreferenceMutableState` setter with a ViewModel setter that launches the write under the coordinator while retaining the existing observed state.
+2. Per-extension toggle: make the toggle operation suspending and execute its read-modify-write under the coordinator.
+3. MainActivity relaunch reset: execute the existing `set(false)` under the same coordinator, preserving its current timing relative to app launch.
+4. App preference restore: coordinate the complete app-preference restore operation. The current backup can restore `incognito_extensions`, but not global `incognito_mode` because that key is app-state-prefixed. Protecting the whole restore call keeps its preference writes ordered with feedback without changing the backup representation.
+5. Feedback create/update/rebind: acquire the same coordinator, read the effective Incognito inputs, and perform the SQL transaction before releasing it.
 
 The coordinator must be a single app-scoped instance shared by all these paths and the feedback repository. Define its contract in a module both app and data can depend on (domain is the likely boundary); bind one implementation at the application root. Do not make data depend on app classes.
 
@@ -1189,7 +1191,7 @@ Thus strict serialization is feasible without changing existing Mihon user-visib
 - Incognito toggle acquires first: feedback waits, then sees active Incognito and performs no SQL write.
 - Two concurrent per-extension toggles for different packages both survive (no lost set update).
 - Global reset and backup restore serialize against feedback writes.
-- App restore containing both keys cannot expose an intermediate mixed state to feedback.
+- App restore of `incognito_extensions` cannot race a feedback write; global `incognito_mode` is excluded from the current backup format.
 
 **Preserved Mihon behavior**
 - MainActivity relaunch still resets global Incognito to false.
@@ -1263,3 +1265,49 @@ The global/per-extension preference values and existing Mihon semantics remain u
 - Unloaded extension represented by StubSource is unresolved and feedback write is rejected.
 - Extension unload after a valid package snapshot does not cause the in-flight operation to fall through as non-Incognito.
 - Source ID remapping to a different package is rejected or serialized by an explicit identity-generation mechanism.
+
+
+## 20. Incognito coordination implementation checkpoint — 2026-12-27
+
+**Status:** Shared preference-write coordinator and feedback-only source policy implemented on `feature/home-personalization-foundation`. No feedback schema, DAO, repository, migration, or UI has been created.
+
+### 20.1 Shared coordinator
+
+- Added `domain/.../IncognitoWriteCoordinator.kt` as an app-scoped singleton in the domain module, available to app and future data-layer feedback persistence.
+- The coordinator uses a coroutine `Mutex` and a suspending critical-section block. It releases the mutex in `finally`, including on cancellation or exceptions.
+- The lock can span a suspending SQLDelight transaction; the critical-section API is deliberately suspending.
+
+### 20.2 Known Incognito writers routed through the coordinator
+
+1. **Global More switch:** `MoreViewModel` no longer exposes the direct `PreferenceMutableState` setter for Incognito. Its getter remains backed by the same observed state; its setter launches a coordinator-protected preference write in `viewModelScope`.
+2. **Global relaunch reset:** `MainActivity` keeps the same reset point and value (`false`), now protected by the shared coordinator.
+3. **Per-extension switch:** `ToggleIncognito.await` is now suspending and performs its read-modify-write under the coordinator. `ExtensionDetailsViewModel` launches it from `viewModelScope`; the existing preference Flow continues to update the switch.
+4. **App preference restore:** `PreferenceRestorer.restoreApp` routes the full app-preference restoration through the same coordinator. Source-specific extension preferences remain on their separate SharedPreferences path.
+
+The read-only Mihon consumers, Reader snapshot/lifecycle, route-pop behavior, banner, BrowseSourceViewModel guard, and keyboard flags are unchanged.
+
+### 20.3 Backup compatibility correction
+
+The earlier audit statement that both Incognito keys were backed up was incorrect. Source inspection confirms:
+- Global `incognito_mode` is created with `Preference.appStateKey` and excluded by `PreferenceBackupCreator.createApp`.
+- Per-extension `incognito_extensions` is an ordinary preference and can be restored.
+- The new backup compatibility test locks this behavior in. No backup model or serialized representation was changed.
+
+### 20.4 Feedback-only policy adapter
+
+- Added the domain-facing `HomeFeedbackIncognitoPolicy` contract and `HomeFeedbackSourceIdentity`.
+- Added an app-scoped implementation that resolves `LocalSource.ID` as Local, captures the loaded extension package for active extension sources, and returns Unknown for null/unresolved/unloaded non-local sources.
+- Unknown is always Incognito for feedback (fail closed).
+- Global Incognito blocks every identity. Local source is otherwise allowed. Extension source is blocked when its captured package belongs to `incognito_extensions`.
+- This adapter does not modify Mihon's existing `GetIncognitoState` behavior.
+- Resolve source identity before acquiring the coordinator. Evaluate preferences only inside the coordinator, then retain the coordinator through the future feedback SQL commit/rollback.
+- Extension install/unload/remapping is not locked by this preference coordinator. The captured package snapshot prevents an unload from turning the same operation into an allow-by-default result; source-ID reuse/remapping still requires a separate identity-generation or lifecycle contract before schema finalization.
+
+### 20.5 Tests added
+
+- Domain coordinator ordering tests cover feedback-first and Incognito-first serialization.
+- App policy tests cover unknown/unloaded fail-closed, LocalSource global-only behavior, active extension membership, and global override.
+- Restore coordination test verifies that app preference restore waits for the shared lock before mutating `incognito_extensions`.
+- Backup compatibility test verifies that global app-state Incognito stays excluded while the extension set remains backed up.
+
+These tests are added but their execution result must be reported separately from their existence. No SQL transaction exists yet to test coordinator retention through feedback commit/rollback; that integration test belongs with the future repository implementation.
