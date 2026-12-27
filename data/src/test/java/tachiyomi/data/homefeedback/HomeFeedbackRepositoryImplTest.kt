@@ -5,7 +5,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -79,13 +78,13 @@ class HomeFeedbackRepositoryImplTest {
 
         val changed = repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)
         assertEquals(HomeFeedbackPreference.NOT_INTERESTED, changed?.preference)
-        assertEquals(101, changed?.updatedAtEpochMs)
+        assertEquals(101L, changed?.updatedAtEpochMs)
 
         assertEquals(
             HomeFeedbackWriteResult.NoChange,
             repository.setPreference(SOURCE_ID, SOURCE_URL, HomeFeedbackPreference.NOT_INTERESTED, 200),
         )
-        assertEquals(101, repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)?.updatedAtEpochMs)
+        assertEquals(101L, repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)?.updatedAtEpochMs)
     }
 
     @Test
@@ -134,7 +133,7 @@ class HomeFeedbackRepositoryImplTest {
         insertManga(SOURCE_ID, SOURCE_URL)
         repository.setHidden(SOURCE_ID, SOURCE_URL, true, 100)
 
-        database.mangaQueries.deleteNonLibraryManga(listOf(SOURCE_ID), 0)
+        database.mangaQueries.deleteNonLibraryManga(listOf(SOURCE_ID), 0L)
 
         val feedback = repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)
         assertNotNull(feedback)
