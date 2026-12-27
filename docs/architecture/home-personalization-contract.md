@@ -834,3 +834,187 @@ Before implementation is considered ready, test:
 - Clear All requires explicit confirmation and is separate from profile rebuild.
 
 No SQLDelight schema, migration, DAO, repository, UI, export/import format, or runtime behavior is selected by this contract.
+
+## 16. SQLDelight storage options review — not selected
+
+This section maps the domain contract in §§14–15 to SQLDelight/SQLite storage alternatives. It compares persistence shapes and their consequences. It does **not** approve a final schema or authorize a migration.
+
+### 16.1 Verified database constraints and migration baseline
+
+The inspected branch currently has:
+
+- SQLDelight 2.4.1 with SQLite 3.38 dialect.
+- Source schema files under data/src/main/sqldelight/tachiyomi/data/.
+- Sequential migrations through data/src/main/sqldelight/tachiyomi/migrations/22.sqm.
+- A unique constraint on manga(source_id, remote_url); exact source-entry lookup uses both fields.
+- Local manga.id primary key. Related tables such as chapter, history, manga_track, manga_category, and excluded_scanlator use local manga IDs, with several ON DELETE CASCADE relationships.
+- PR validation includes ./gradlew verifySqlDelightMigration.
+
+Migrations 19 and 22 rebuild existing manga/chapter tables and recreate dependent views. A feedback feature should avoid touching those core tables unless a concrete requirement makes it unavoidable.
+
+### 16.2 Storage alternatives
+
+#### Option A — one independent feedback table (recommended candidate)
+
+One row stores one feedback record, its opaque record ID, exact source-entry identity, three state dimensions, and timestamps.
+
+Conceptual shape only:
+
+- feedback_id: opaque Yomira-generated UUID text, primary key.
+- identity_namespace: identifies the source-entry identity contract, initially mihon-source-entry/v1.
+- source_id and remote_url: exact source-entry pair, both NOT NULL.
+- preference_stance: constrained to neutral, more_like_this, or not_interested.
+- already_read and hidden: constrained boolean values.
+- created_at, updated_at: local timestamps. A separate rebound_at is optional if the product needs to distinguish a rebind from an ordinary state update.
+
+A unique constraint on (source_id, remote_url) enforces one feedback record per exact current source-entry pair. The namespace remains metadata for interpreting the identity contract; it should not permit duplicate feedback records for the same exact pair merely because a future namespace label changes. If future identity semantics require more than one subject per source entry, that requires a separate explicit redesign.
+
+Advantages:
+- Smallest shape matching the one-record/one-subject domain model.
+- Feedback survives manga deletion because it has no foreign key to manga.
+- Exact lookup and orphan reconciliation use one composite unique index.
+- Rebind updates the pair in place, preserving feedback_id and state.
+- One transaction covers the binding and all state fields.
+- No join is required to list orphan records.
+
+Costs/limitations:
+- Rebind history is not retained unless a separate audit/event table is later approved.
+- A single updated_at does not tell which dimension changed; add per-dimension timestamps only if a real UI/debug requirement emerges.
+- The source-entry pair remains subject to source ID/URL changes and requires manual rebind.
+
+**Index consequence:** a unique constraint on (source_id, remote_url) creates the lookup/enforcement index. Do not add a second identical non-unique index. SQLite's default BINARY text comparison matches the contract's exact URL comparison; avoid NOCASE or URL-normalizing expressions.
+
+#### Option B — feedback record plus separate binding table
+
+Two tables: one for feedback state keyed by feedback_id, and one for its current source-entry binding, with a unique source-entry pair.
+
+Advantages:
+- Separates preference state from identity binding.
+- Could support a future model where one feedback record has multiple identity bindings or where bindings have their own lifecycle.
+
+Costs:
+- Every read/write needs a join or coordinated queries.
+- Rebind must update the binding table and validate state in a transaction.
+- One-to-one binding adds an extra primary/unique key and more failure modes without a current product requirement.
+- If one feedback record must have exactly one source-entry identity, the split is normalization without meaningful data duplication to remove.
+
+This option is not justified for the first source-local implementation.
+
+#### Option C — feedback table plus event/history table
+
+A current-state table stores the latest three dimensions; an append-only event table records every action/rebind.
+
+Advantages:
+- Full audit history and possible undo/history UI.
+- Easier to inspect how a state changed over time.
+- Could support future synchronization/conflict resolution if multi-device support is explicitly introduced.
+
+Costs:
+- More storage and more write paths.
+- Requires event ordering, idempotency, retention, replay rules, and transactionally consistent projection updates.
+- Reconciliation and rebind need careful event semantics.
+- The current product contract does not require an activity timeline or multi-device sync.
+
+Do not introduce event sourcing merely to preserve the current state. A dedicated history table can be added later if an actual product requirement appears.
+
+#### Option D — feedback row with nullable manga_id foreign key plus durable source identity
+
+The record stores the exact source-entry pair and also a nullable local manga row ID. The FK could use ON DELETE SET NULL.
+
+Advantages:
+- Direct pointer to the currently attached row.
+- Deleting a manga row can null the pointer without deleting feedback.
+
+Costs:
+- Duplicates information already resolvable through the unique source-entry pair.
+- Requires reconciliation to refresh the cached local ID after restore.
+- Adds an FK dependency and a second attachment invariant: the local ID must still refer to the row with the stored source pair.
+- ON DELETE RESTRICT would block Clear Database; ON DELETE CASCADE would lose feedback; SET NULL is safer but still adds coupling.
+- More complex migration and test surface for little benefit at the current scale.
+
+If a cached local ID is ever justified for measured performance, it should be explicitly treated as a nullable cache, not identity. It is not needed for the first version.
+
+#### Option E — source-entry pair as the feedback primary key, without a separate feedback ID
+
+The composite pair itself identifies the feedback row.
+
+Advantages:
+- Very small schema and natural uniqueness.
+
+Costs:
+- Rebind changes the primary identity rather than preserving the stable Yomira feedback record ID.
+- It conflates the record's lifecycle identity with a mutable source-entry binding.
+- A future export/import or explicit rebind history becomes harder to reason about.
+
+This conflicts with the approved domain contract and should be rejected.
+
+### 16.3 Foreign-key decision matrix
+
+| Relationship to manga | Deletion behavior | Assessment |
+|---|---|---|
+| No FK | Feedback row remains; exact lookup derives orphan state | Best fit; no hidden lifecycle coupling |
+| ON DELETE CASCADE | Feedback is deleted with manga | Rejected; violates retention contract |
+| ON DELETE RESTRICT | Manga cleanup fails while feedback exists | Rejected; blocks existing Clear Database behavior |
+| ON DELETE SET NULL plus stored source pair | Feedback survives with detached local pointer | Viable only if a cached local pointer is later proven necessary; unnecessary initially |
+
+The feedback record must not reference the local manga row through a mandatory FK. The pair is sufficient to derive attachment state.
+
+### 16.4 Unique-index and conflict semantics
+
+The proposed single-table candidate needs:
+
+1. Primary key uniqueness for feedback_id.
+2. A unique composite constraint for (source_id, remote_url).
+3. Non-null source identity fields.
+4. Explicit state-value checks for the preference enum and boolean dimensions.
+
+Do not create a partial unique index only for non-neutral rows: neutral/cleared feedback records still occupy the source-entry identity and must not allow a second record to be inserted.
+
+A rebind to an occupied pair must fail at the database uniqueness boundary even if application-level preflight checks passed. The repository must translate that constraint failure into a visible conflict result; it must not merge or overwrite records.
+
+### 16.5 Rebind transaction requirements
+
+A rebind must execute as one SQLDelight database transaction:
+
+1. Re-read the selected target manga row by exact source_id and remote_url inside the transaction. Do not trust a stale UI selection.
+2. Read the feedback record by feedback_id and verify its expected old pair. This is an optimistic-concurrency guard against a second action changing the record.
+3. Verify the target pair is not already claimed by another feedback record.
+4. Update only the record's identity binding and rebind/update timestamp. Do not rewrite its preference, Already read, Hidden, or feedback ID.
+5. Let the unique composite constraint provide the final race-safe collision guard.
+6. Commit only if every check and update succeeds. Any missing target, stale old pair, or uniqueness failure rolls the transaction back completely.
+
+The repository should return typed outcomes such as success, target-missing, stale-record, and target-already-bound. Do not surface raw SQL exceptions as the user-facing result.
+
+The Incognito guard remains a separate persistence-boundary requirement: create/update/rebind must reject while Incognito is active. A database transaction alone does not make a preference check atomic with an external preference store; the implementation must define and test its action/persistence gate before shipping.
+
+### 16.6 Migration path and blast radius
+
+If Option A is selected later, the lowest-risk migration path is:
+
+- Add one new SQLDelight source file for the Yomira feedback table and its queries.
+- Add the next sequential migration after the current 22.sqm (expected filename 23.sqm only if the current migration head remains 22 at implementation time).
+- Create the new table and its unique constraint/index in that migration.
+- Do not alter manga, chapter, existing views, or Mihon backup models.
+- Do not add a foreign key to manga.
+- Validate migration from the existing schema with verifySqlDelightMigration, plus state/identity/rebind tests and SQLite foreign-key/integrity checks where relevant.
+- Recheck the current migration head immediately before implementation; never assume 22 remains current after branch integration.
+
+Because no existing feedback data exists in the current app, the initial migration should be additive and should not attempt to infer or backfill feedback from favorites, categories, history, or other weak signals.
+
+A later schema change should use the next sequential migration and preserve all feedback rows. Avoid rebuilding core Mihon tables to evolve this independent feature.
+
+### 16.7 Provisional recommendation, not final schema approval
+
+Option A is the strongest first implementation candidate: one independent row, stable Yomira feedback ID, exact source-entry pair, unique composite constraint, no manga FK, and atomic in-place rebind.
+
+This recommendation is conditional on the product continuing to require exactly one current source-entry binding per feedback record and no rebind history/event log in the first release.
+
+The following remain deliberately unselected:
+- Exact column names and SQL types.
+- Whether identity namespace is a text label or integer version.
+- Whether timestamps are global or per dimension.
+- Whether rebind timestamps/history are persisted.
+- Exact repository transaction API and typed result model.
+- Any export/import representation.
+
+No SQLDelight schema, migration, generated query, DAO, repository, UI, or runtime behavior is created by this review.
