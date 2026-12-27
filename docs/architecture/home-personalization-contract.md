@@ -1185,9 +1185,9 @@ The UI toggle can remain behaviorally equivalent by launching the now-suspending
 This is strict serialization of **known Incognito preference mutations against feedback writes**, not a universal lock on every input that can affect effective Incognito.
 
 - The preference objects are publicly mutable (`Preference<T>.set`). The repository scan found the concrete writers above, but the type system does not prevent a future direct setter from bypassing the coordinator. Encapsulate write access where practical and add a source-level guard/test or an explicit audit rule for new call sites.
-- `ExtensionManager` can load, unload, and remap extension packages independently of the preference coordinator. Its loaded-extension map is a separate flow and is not serialized by the proposed preference lock.
+- Extension lifecycle changes are not serialized by the Incognito preference coordinator itself. The feedback implementation adds a separate ExtensionManager lifecycle lease, held across source identity resolution, Incognito preference evaluation, and the SQL transaction. This lease uses ExtensionManager's existing `loadMutex`; see §19.3 and §22.2. The two locks protect different mutation domains and are acquired in a fixed order.
 - `GetIncognitoState.await(sourceId)` currently returns false when a non-null source cannot be resolved to a loaded extension package (after checking global mode). For feedback, this ambiguity should be treated as an unresolved policy result and fail closed, without changing the existing Mihon `GetIncognitoState` behavior. A separate feedback policy adapter may distinguish known built-in sources from unknown/unloaded extension sources; that classification still needs source-manager inspection and tests.
-- Do not hold the coordinator while waiting indefinitely for ExtensionManager initialization. Resolve/validate source identity deliberately, then acquire the coordinator for the preference snapshot + SQL transaction; if extension mapping can change between those steps, fail closed or add a separately designed source-identity lease. The preference coordinator alone cannot lock extension lifecycle.
+- The feedback adapter waits for ExtensionManager's initial load before entering its lifecycle lease. Once inside, it holds the lifecycle mutex while acquiring the Incognito coordinator and completing the SQL transaction. The preference coordinator alone cannot lock extension lifecycle; the separate lease is required.
 - Strict serialization gives a clear ordering: if a feedback transaction acquires the coordinator first, it completes before the Incognito toggle takes effect; if the toggle acquires it first, the feedback operation observes the new active state and is rejected. This is linearizable ordering, not retroactive cancellation of an already committed write.
 
 Thus strict serialization is feasible without changing existing Mihon user-visible behavior, provided all known preference writers and restore paths are routed through the shared coordinator and unresolved extension identity is handled separately. Do not claim full strict privacy until that latter policy and all future mutation call sites are covered.
@@ -1343,7 +1343,7 @@ Source Health is an operational diagnostic system, not a taste or preference mod
 - Source Health events must never be used to reconstruct reading behavior or Incognito activity, and health assessments must not be transferred across source entries as if they established manga identity.
 - The current Source Health runtime consumer is the Extension Details surface. That integration does not imply Home recommendation integration.
 
-The Incognito write coordinator and feedback-only source policy are a separate boundary: they serialize known preference writes and fail closed for unresolved feedback source identities. They do not change Mihon's existing `GetIncognitoState`, Reader lifecycle, route, banner, or keyboard behavior. When a feedback repository is added, it must retain the same coordinator through SQL commit/rollback; no feedback persistence schema or repository is introduced by this contract update.
+The Incognito write coordinator, feedback-only source policy, and Home feedback repository are separate from Source Health. They serialize known Incognito preference writes with feedback transactions and fail closed for unresolved feedback source identities. They do not change Mihon's existing `GetIncognitoState`, Reader lifecycle, route, banner, or keyboard behavior. Source Health diagnostics remain excluded from personalization evidence; Incognito is not currently a zero-diagnostic-trace mode.
 
 See [Yomira Source Health Contract](source-health-contract.md) for the diagnostic evidence model and its operational boundaries.
 
@@ -1385,3 +1385,32 @@ The first repository slice contains local reads and the three state mutations: p
 - Real in-memory SQLite repository tests using the existing JDBC driver/test database factory.
 - Exact-pair identity, one-row uniqueness, state independence, idempotency, Incognito rejection, source-entry absence, and orphan retention.
 - Real SQLite transaction rollback and shared-coordinator ordering tests are included; CI must verify them on the exact PR head.
+
+
+
+## 23. PR #11 implementation review — 2026-12-27
+
+**Reviewed code head:** `5adf349ccc45fea4062657e6a99a404953ecf7a3`  
+**Validation:** Build & Test run #73 — PASS on the exact reviewed code head (`spotlessCheck`, `testDebugUnitTest`, `verifySqlDelightMigration`).  
+**Review outcome:** No blocking defect found in the reviewed persistence path. PR #11 remains a draft pending product-owner merge authorization.
+
+### 23.1 Verified implementation properties
+
+- Migration 24 is additive and creates a Yomira-owned table without a foreign key to Mihon's manga rows.
+- The unique exact-pair constraint is `(source_id, remote_url)`; current attachment is derived by LEFT JOIN and does not persist a local manga ID.
+- Preference stance, Already read, and Hidden are independently mutable; repeated selections are idempotent.
+- The repository checks the exact manga pair inside the transaction before creating feedback.
+- The Incognito coordinator remains held through the suspending SQL transaction.
+- Extension package identity is held stable through the ExtensionManager lifecycle mutex; the lock order is lifecycle lease → Incognito coordinator → SQL transaction.
+- Unresolved or ambiguous extension identity fails closed. The existing Mihon Incognito behavior is not changed.
+- Real in-memory SQLite tests cover exact identity, independent dimensions, idempotency, Incognito ordering, orphan retention, and transaction rollback.
+
+### 23.2 Review limitations retained for follow-up
+
+- The current tests exercise the policy adapter and repository ordering, but do not directly stress ExtensionManager's real load/unload listener against an in-flight lease. Add a focused lifecycle concurrency test if ExtensionManager test seams can be introduced without broad production refactoring.
+- The current repository API intentionally has no explicit orphan deletion, Clear All, or user-confirmed rebind operation. These belong to the next feedback-lifecycle slice; no automatic orphan cleanup or identity migration is allowed.
+- No UI, APK build, or Android device test is included in this PR.
+
+### 23.3 Next implementation slice
+
+Complete the feedback lifecycle before profile aggregation: explicit deletion of one orphan, separately confirmed Clear All Home Feedback, and a user-confirmed transactional rebind that preserves feedback ID and all three state dimensions. Rebind must check both source policies, require the target pair to exist, reject an occupied target, guard against stale selection, and retain the exact-pair identity rules in §§14.6–14.7. After that, build the read-only local preference profile from the approved feedback and curated-interest inputs; do not add ranking weights in the lifecycle slice.
