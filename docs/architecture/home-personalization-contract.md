@@ -1211,3 +1211,55 @@ Thus strict serialization is feasible without changing existing Mihon user-visib
 - Preference write failure prevents the corresponding mutation from being reported successful.
 
 No coordinator, source-policy adapter, tests, preference API changes, SQLDelight schema, migration, or application code were implemented in this audit.
+
+
+## 19. Source identity resolution for feedback Incognito policy
+
+Follow-up to §18. The source-manager path was inspected to distinguish a legitimate non-extension source from an extension source that is currently unavailable.
+
+### 19.1 Verified source-manager behavior
+
+- `SourceManager` exposes `get(sourceKey)`, `getOrStub(sourceKey)`, `getAll()`, and `getStubSources()`.
+- `AndroidSourceManager.sourcesMapFlow` is populated from the loaded extension map plus exactly one built-in source: `LocalSource.ID to localSource`.
+- `get(sourceKey)` reads the currently loaded source map and returns null when the ID is not currently active.
+- `getOrStub(sourceKey)` returns a persisted/available `StubSource` for an inactive extension source, or creates a blank stub when no metadata is available.
+- StubSource contains source ID, language, and display name, but no extension package name.
+- `ExtensionManager.getExtensionPackage(sourceId)` resolves package name only from currently loaded extensions; it returns null when the source is not in a loaded extension.
+
+Therefore, in this application implementation, LocalSource is the only known built-in source in AndroidSourceManager. Other currently active sources are supplied by loaded extensions. A non-local source that cannot be resolved is not proof of a non-Incognito source; it may be an unloaded extension whose package name cannot be recovered from StubSource.
+
+### 19.2 Feedback-only policy classification
+
+Do not change `GetIncognitoState` because that would alter Mihon behavior. A separate feedback policy can classify:
+
+1. `sourceId == null`: unknown identity; reject feedback persistence.
+2. `sourceId == LocalSource.ID`: known local source; apply global Incognito only.
+3. Active non-local source with a resolvable extension package: apply global Incognito OR package membership in `incognito_extensions`.
+4. Non-local source absent from the active source map or without a resolvable package: unresolved; fail closed and do not write feedback.
+
+This preserves feedback capability for local manga while preventing an unloaded extension from being silently treated as non-Incognito. Do not use a StubSource's display name or language to infer package identity.
+
+### 19.3 Extension lifecycle and snapshot ordering
+
+The extension loaded map is updated atomically as a StateFlow map by ExtensionManager, and AndroidSourceManager rebuilds its source map from the loaded extension list. These changes are not governed by the Incognito preference coordinator.
+
+The feedback policy should resolve a stable source/package snapshot before acquiring the preference/database coordinator, without holding the coordinator while awaiting extension initialization. Then, inside the coordinator, read global and per-extension preferences and keep the coordinator through SQL commit/rollback.
+
+The package snapshot is the identity whose preference is checked. If the source cannot be resolved at the start, fail closed. If the extension is unloaded after a valid snapshot, the operation still checks the package name captured for the source rather than reclassifying it as a non-extension. A future implementation must also ensure a source ID cannot silently be rebound to a different package during an in-flight operation; if that invariant is not guaranteed by source ID generation, add an explicit source-identity generation/token or serialize source remapping separately.
+
+### 19.4 Updated feasibility conclusion
+
+Strict serialization is feasible for the known Incognito preference writers without changing existing Mihon UI/Reader/navigation behavior. It is not a universal lock over extension installation/removal. The safe feedback design is a two-part gate:
+
+- Resolve source identity first; unknown/unloaded non-local source fails closed.
+- Serialize preference snapshot + SQL transaction against every known Incognito preference mutation and app restore.
+
+The global/per-extension preference values and existing Mihon semantics remain unchanged. This feature adds only deterministic ordering for feedback persistence and safe source classification.
+
+### 19.5 Additional tests
+
+- LocalSource is recognized as a known non-extension source and is blocked only by global Incognito.
+- Active extension resolves package identity and honors per-extension preference.
+- Unloaded extension represented by StubSource is unresolved and feedback write is rejected.
+- Extension unload after a valid package snapshot does not cause the in-flight operation to fall through as non-Incognito.
+- Source ID remapping to a different package is rejected or serialized by an explicit identity-generation mechanism.
