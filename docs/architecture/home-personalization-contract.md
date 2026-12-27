@@ -1362,7 +1362,7 @@ The current Source Health observation call sites may persist sanitized operation
 
 - Option A from §16.2 is selected for implementation review: one independent `home_feedback` table, opaque UUID primary ID, exact `(source_id, remote_url)` unique binding, no manga foreign key, and one row for the three independent feedback dimensions.
 - Current merged schema head is migration 23; this feature adds migration 24 without rebuilding Mihon tables.
-- `rebound_at_epoch_ms` is reserved for future explicit rebind; automatic matching and rebind are not part of this first persistence slice.
+- `rebound_at_epoch_ms` records an explicitly confirmed rebind. The repository implementation requires an orphaned old record, a present and unoccupied target pair, stale-selection checks, and Incognito policy checks for both identities; it preserves the feedback UUID and all three state dimensions. No automatic matching or rebind is allowed.
 - Existing favorites, read history, progress, categories, tracker values, and bookmarks are not backfilled into feedback.
 
 ### 22.2 Repository boundary
@@ -1415,7 +1415,7 @@ The repository slice contains local reads and the three state mutations: prefere
 
 ### 23.3 Next implementation slice
 
-Complete the feedback lifecycle before profile aggregation: explicit deletion of one orphan, separately confirmed Clear All Home Feedback, and a user-confirmed transactional rebind that preserves feedback ID and all three state dimensions. Rebind must check both source policies, require the target pair to exist, reject an occupied target, guard against stale selection, and retain the exact-pair identity rules in §§14.6–14.7. After that, build the read-only local preference profile from the approved feedback and curated-interest inputs; do not add ranking weights in the lifecycle slice.
+The repository-level feedback lifecycle is complete: explicit orphan deletion, separately confirmed Clear All Home Feedback, and user-confirmed transactional rebind are implemented and covered by repository tests. The next slice is the read-only local preference profile from approved feedback and curated-interest inputs. Keep ranking weights, recommendation selection, UI management, metadata integration, and cross-source identity out of that profile-foundation slice unless separately approved.
 
 
 ### 23.4 Completed feedback lifecycle follow-up
