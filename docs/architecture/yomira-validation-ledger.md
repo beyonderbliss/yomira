@@ -137,3 +137,18 @@ This run passed on the exact current PR head after the final-review source corre
 | APK build / device test | Not performed; consolidated Home batch remains deferred |
 
 Run #73 validates the first persistence implementation on its exact code head. Explicit orphan deletion and confirmed Clear All were added afterward and require fresh validation; see the next checkpoint below.
+
+
+## Home Feedback Persistence — SQLDelight parser correction
+
+| Check | Result |
+|---|---|
+| PR | [#11 — Add local Home feedback persistence foundation](https://github.com/beyonderbliss/yomira/pull/11) |
+| Failed run | [#93](https://github.com/beyonderbliss/yomira/actions/runs/52108059560) |
+| Failed stage | `:data:generateDebugDatabaseInterface` during `testDebugUnitTest` setup |
+| Root cause | In `home_feedback.sq` and migration `24.sqm`, a table-level `CHECK` constraint appeared before the remaining column declarations. SQLDelight's parser expected another table constraint at that point and rejected `remote_url`. |
+| Correction | Moved the source-kind/package consistency `CHECK` after all column declarations in both the SQLDelight schema and migration. Column-level checks and the unique `(source_id, remote_url)` constraint remain unchanged. |
+| Corrective commit | `6a61ffe7d2e1d40acf850278c44f7d945296cd1c` (schema and migration correction; contract note follows) |
+| Follow-up validation | [#94](https://github.com/beyonderbliss/yomira/actions/runs/52108530079) — queued at checkpoint; outcome pending |
+
+Run #93 passed `spotlessCheck` but failed before executing repository unit tests. `verifySqlDelightMigration` was skipped as a consequence. The corrected source and migration now share the same valid table-constraint ordering; Run #94 is the required fresh evidence and must pass all three PR checks before this persistence slice is considered validated.
