@@ -19,6 +19,7 @@ import tachiyomi.data.createTestDatabase
 import tachiyomi.data.manga.MangaRepositoryImpl
 import tachiyomi.domain.homefeedback.model.HomeFeedbackLifecycleResult
 import tachiyomi.domain.homefeedback.model.HomeFeedbackPreference
+import tachiyomi.domain.homefeedback.model.HomeFeedbackSourceKind
 import tachiyomi.domain.homefeedback.model.HomeFeedbackWriteResult
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.HomeFeedbackIncognitoPolicy
@@ -66,6 +67,8 @@ class HomeFeedbackRepositoryImplTest {
         assertEquals(HomeFeedbackPreference.MORE_LIKE_THIS, feedback?.preference)
         assertEquals(SOURCE_ID, feedback?.sourceId)
         assertEquals(SOURCE_URL, feedback?.remoteUrl)
+        assertEquals(HomeFeedbackSourceKind.EXTENSION, feedback?.sourceKind)
+        assertEquals(PACKAGE_NAME, feedback?.sourcePackageName)
         assertNotNull(feedback?.attachedMangaId)
         assertFalse(feedback?.isOrphaned ?: true)
         assertEquals(1, repository.getAll().size)
@@ -221,6 +224,142 @@ class HomeFeedbackRepositoryImplTest {
     }
 
     @Test
+    fun rebindRequiresConfirmationAndPreservesFeedbackIdentityAndState() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+        repository.setPreference(SOURCE_ID, SOURCE_URL, HomeFeedbackPreference.MORE_LIKE_THIS, 100)
+        repository.setAlreadyRead(SOURCE_ID, SOURCE_URL, true, 110)
+        repository.setHidden(SOURCE_ID, SOURCE_URL, true, 120)
+        val original = repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)!!
+
+        database.mangaQueries.deleteNonLibraryManga(listOf(SOURCE_ID), 0L)
+        insertManga(OTHER_SOURCE_ID, TARGET_URL)
+
+        assertEquals(
+            HomeFeedbackLifecycleResult.ConfirmationRequired,
+            repository.rebind(
+                original.feedbackId,
+                SOURCE_ID,
+                SOURCE_URL,
+                OTHER_SOURCE_ID,
+                TARGET_URL,
+                nowEpochMs = 200,
+                confirmed = false,
+            ),
+        )
+        assertTrue(repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)?.isOrphaned == true)
+
+        assertEquals(
+            HomeFeedbackLifecycleResult.Rebound,
+            repository.rebind(
+                original.feedbackId,
+                SOURCE_ID,
+                SOURCE_URL,
+                OTHER_SOURCE_ID,
+                TARGET_URL,
+                nowEpochMs = 200,
+                confirmed = true,
+            ),
+        )
+
+        val rebound = repository.getBySourceEntry(OTHER_SOURCE_ID, TARGET_URL)
+        assertEquals(original.feedbackId, rebound?.feedbackId)
+        assertEquals(HomeFeedbackSourceKind.EXTENSION, rebound?.sourceKind)
+        assertEquals("extension.$OTHER_SOURCE_ID", rebound?.sourcePackageName)
+        assertEquals(HomeFeedbackPreference.MORE_LIKE_THIS, rebound?.preference)
+        assertTrue(rebound?.alreadyRead == true)
+        assertTrue(rebound?.hidden == true)
+        assertNotNull(rebound?.reboundAtEpochMs)
+        assertNull(repository.getBySourceEntry(SOURCE_ID, SOURCE_URL))
+    }
+
+    @Test
+    fun rebindRejectsMissingOrOccupiedTargetsAndStaleSelection() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+        repository.setHidden(SOURCE_ID, SOURCE_URL, true, 100)
+        val original = repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)!!
+        database.mangaQueries.deleteNonLibraryManga(listOf(SOURCE_ID), 0L)
+
+        assertEquals(
+            HomeFeedbackLifecycleResult.TargetMissing,
+            repository.rebind(
+                original.feedbackId,
+                SOURCE_ID,
+                SOURCE_URL,
+                OTHER_SOURCE_ID,
+                TARGET_URL,
+                nowEpochMs = 200,
+                confirmed = true,
+            ),
+        )
+        insertManga(OTHER_SOURCE_ID, TARGET_URL)
+        repository.setPreference(OTHER_SOURCE_ID, TARGET_URL, HomeFeedbackPreference.NOT_INTERESTED, 150)
+
+        assertEquals(
+            HomeFeedbackLifecycleResult.TargetAlreadyBound,
+            repository.rebind(
+                original.feedbackId,
+                SOURCE_ID,
+                SOURCE_URL,
+                OTHER_SOURCE_ID,
+                TARGET_URL,
+                nowEpochMs = 200,
+                confirmed = true,
+            ),
+        )
+        assertEquals(
+            HomeFeedbackLifecycleResult.StaleRecord,
+            repository.rebind(
+                original.feedbackId,
+                SOURCE_ID,
+                "https://source.example/stale",
+                OTHER_SOURCE_ID,
+                "https://source.example/other",
+                nowEpochMs = 200,
+                confirmed = true,
+            ),
+        )
+        assertEquals(2, repository.getAll().size)
+    }
+
+    @Test
+    fun rebindChecksBothOldAndTargetIncognitoPolicies() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+        repository.setHidden(SOURCE_ID, SOURCE_URL, true, 100)
+        val original = repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)!!
+        database.mangaQueries.deleteNonLibraryManga(listOf(SOURCE_ID), 0L)
+        insertManga(OTHER_SOURCE_ID, TARGET_URL)
+
+        policy.incognitoPackages += PACKAGE_NAME
+        assertEquals(
+            HomeFeedbackLifecycleResult.IncognitoBlocked,
+            repository.rebind(
+                original.feedbackId,
+                SOURCE_ID,
+                SOURCE_URL,
+                OTHER_SOURCE_ID,
+                TARGET_URL,
+                nowEpochMs = 200,
+                confirmed = true,
+            ),
+        )
+        policy.incognitoPackages.clear()
+        policy.incognitoPackages += "extension.$OTHER_SOURCE_ID"
+        assertEquals(
+            HomeFeedbackLifecycleResult.IncognitoBlocked,
+            repository.rebind(
+                original.feedbackId,
+                SOURCE_ID,
+                SOURCE_URL,
+                OTHER_SOURCE_ID,
+                TARGET_URL,
+                nowEpochMs = 200,
+                confirmed = true,
+            ),
+        )
+        assertTrue(repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)?.isOrphaned == true)
+    }
+
+    @Test
     fun clearAllRequiresConfirmationAndRemainsAvailableDuringIncognito() = runBlocking {
         insertManga(SOURCE_ID, SOURCE_URL)
         repository.setHidden(SOURCE_ID, SOURCE_URL, true, 100)
@@ -248,6 +387,8 @@ class HomeFeedbackRepositoryImplTest {
                     database.home_feedbackQueries.insertFeedback(
                         feedbackId = "rollback-record",
                         identityNamespace = "mihon-source-entry/v1",
+                        sourceKind = "extension",
+                        sourcePackageName = PACKAGE_NAME,
                         sourceId = SOURCE_ID,
                         remoteUrl = SOURCE_URL,
                         preferenceStance = "more_like_this",
@@ -345,6 +486,7 @@ class HomeFeedbackRepositoryImplTest {
         const val SOURCE_ID = 42L
         const val OTHER_SOURCE_ID = 84L
         const val SOURCE_URL = "https://source.example/manga/one"
+        const val TARGET_URL = "https://target.example/manga/one"
         const val PACKAGE_PREFIX = "extension."
         const val PACKAGE_NAME = "extension.42"
     }
