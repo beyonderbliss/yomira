@@ -470,3 +470,43 @@ If the candidate is approved later, the likely migration is additive: new feedba
 Validation must include migration verification, state-machine tests, exact identity/orphan/rebind tests, collision/rollback tests, and Incognito persistence-boundary tests. No build, CI, or migration validation was run for this documentation review.
 
 No schema, migration, DAO, repository, UI, or app code was changed.
+
+
+## 27. SQLDelight transaction and Incognito boundary audit — 2026-12-27
+
+### 27.1 Transaction API evidence
+
+- SQLDelight 2.4.1, async generation enabled in data/build.gradle.kts.
+- Version-pinned runtime source: https://raw.githubusercontent.com/sqldelight/sqldelight/2.4.1/runtime/src/commonMain/kotlin/app/cash/sqldelight/Transacter.kt
+- Version-pinned transaction guide: https://raw.githubusercontent.com/sqldelight/sqldelight/2.4.1/docs/common/transactions.md
+- Suspending transaction APIs support typed rollback, exception rollback, and afterCommit/afterRollback hooks.
+- Existing usage in MangaRepositoryImpl, ChapterRepositoryImpl, and TrackRepositoryImpl demonstrates multi-query transactions and transactionWithResult. No custom transaction manager is needed.
+
+### 27.2 Repository error-handling evidence
+
+Existing repositories are inconsistent about exceptions: some propagate, some log and return false, and HistoryRepositoryImpl.upsertHistory suppresses exceptions. New feedback writes must not silently suppress persistence failures. Cancellation must propagate.
+
+### 27.3 Incognito evidence and unresolved concurrency guarantee
+
+- GetIncognitoState.await(sourceId) reads global Incognito and resolves the source's extension package before checking the per-extension package set. It is a point-in-time read, not a lock with SQL.
+- subscribe(sourceId) combines global preference, per-extension set, and extension package flow.
+- An unresolved extension package currently results in false after the global check.
+- ReaderViewModel snapshots Incognito once during init and later checks the cached Boolean for progress/history/tracker writes. ReaderActivity observes global mode only and finishes when global mode becomes disabled; per-extension changes are not covered by the inspected observer.
+- BasePreferences.incognitoMode and SourcePreferences.incognitoExtensions are public Preference properties. ToggleIncognito mutates the per-extension set. Every writer/call site has not yet been established, so strict serialized privacy cannot be claimed.
+
+Data must not import app-layer GetIncognitoState. Proposed dependency direction: domain policy interface, app implementation bound to GetIncognitoState, data repository injection. A read immediately before SQL mutation provides boundary-snapshot semantics only. Strict serialization would require every Incognito preference mutation and feedback write to share one coordinator, after all mutation call sites are found and routed through it.
+
+### 27.4 Rollback and Incognito tests required
+
+- Typed rollback after an earlier write restores old binding/state.
+- Exception after first write rolls back and propagates.
+- afterRollback runs and afterCommit does not on rollback; inverse on success.
+- Unique collision and stale/missing target leave records unchanged.
+- Cancellation rolls back and propagates.
+- Global/per-extension Incognito policy combinations, preference changes, extension mapping changes, repository no-write under Incognito, source-changing rebind checks, and optional shared-coordinator race tests.
+
+### 27.5 Test infrastructure gap
+
+No data/src/test or data/src/androidTest files exist in the inspected tree. data/build.gradle.kts has no explicit test driver/testImplementation dependency. app has JUnit Jupiter, MockK, Kotest assertions, and coroutines-test, but those are app-scoped. A real in-memory SQLite driver compatible with the generated suspending Database must be selected before repository rollback tests can be implemented. Mocking generated queries alone is not sufficient evidence for SQLite rollback.
+
+No schema, migration, repository, policy interface, test, or runtime behavior changed.
