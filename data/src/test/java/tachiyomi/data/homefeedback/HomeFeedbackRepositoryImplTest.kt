@@ -267,12 +267,16 @@ class HomeFeedbackRepositoryImplTest {
         val incognitoPackages = mutableSetOf<String>()
         val unresolvedSources = mutableSetOf<Long>()
 
-        override suspend fun resolve(sourceId: Long?): HomeFeedbackSourceIdentity {
-            return if (sourceId == null || sourceId in unresolvedSources) {
+        override suspend fun <T> withIdentity(
+            sourceId: Long?,
+            block: suspend (HomeFeedbackSourceIdentity) -> T,
+        ): T {
+            val identity = if (sourceId == null || sourceId in unresolvedSources) {
                 HomeFeedbackSourceIdentity.Unknown
             } else {
                 HomeFeedbackSourceIdentity.Extension(sourceId, "$PACKAGE_PREFIX$sourceId")
             }
+            return block(identity)
         }
 
         override fun isIncognito(identity: HomeFeedbackSourceIdentity): Boolean {
