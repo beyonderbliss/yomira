@@ -93,7 +93,7 @@ class HomeFeedbackRepositoryImpl(
         // preference/feedback serialization boundary while it is unavailable.
         val sourceIdentity = incognitoPolicy.resolve(sourceId)
 
-        return incognitoWriteCoordinator.withLock {
+        return incognitoWriteCoordinator.withLock<HomeFeedbackWriteResult> {
             if (incognitoPolicy.isIncognito(sourceIdentity)) {
                 return@withLock HomeFeedbackWriteResult.IncognitoBlocked
             }
