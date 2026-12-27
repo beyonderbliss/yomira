@@ -26,6 +26,7 @@ getAllFeedback:
 SELECT
     home_feedback.feedback_id AS feedbackId,
     home_feedback.identity_namespace AS identityNamespace,
+    home_feedback.source_kind AS sourceKind,
     home_feedback.source_package_name AS sourcePackageName,
     home_feedback.source_id AS sourceId,
     home_feedback.remote_url AS remoteUrl,
