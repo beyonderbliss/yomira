@@ -1013,7 +1013,7 @@ The implementation uses these fields:
 - `identity_namespace TEXT NOT NULL`: currently `mihon-source-entry/v1`.
 - `source_id INTEGER NOT NULL` and `remote_url TEXT NOT NULL`: exact, source-scoped identity; unique together using SQLite's default BINARY text comparison.
 - `preference_stance TEXT NOT NULL`: constrained to `neutral`, `more_like_this`, or `not_interested`.
-- `already_read INTEGER NOT NULL` and `hidden INTEGER NOT NULL`: constrained booleans, default false.
+- `already_read INTEGER NOT NULL` and `is_hidden INTEGER NOT NULL`: constrained booleans, default false.
 - `created_at_epoch_ms`, `updated_at_epoch_ms`: local millisecond timestamps.
 - `rebound_at_epoch_ms INTEGER NULL`: reserved for a later explicit rebind operation; no automatic rebind is implemented.
 
@@ -1366,6 +1366,7 @@ The current Source Health observation call sites may persist sanitized operation
 
 - All create/update actions resolve source identity before acquiring the shared coordinator.
 - Unknown/unloaded non-local sources fail closed through the existing feedback-only policy.
+- Source identity is a captured package snapshot; extension load/unload/remapping is not serialized by the preference coordinator. Source-ID remapping therefore remains a separately documented lifecycle limitation and must not be mistaken for a cross-source identity guarantee.
 - Preference evaluation and the complete SQL transaction execute while holding the shared coordinator.
 - A feedback row can be created only if the exact manga source-entry pair exists inside the transaction.
 - The local manga row ID is derived at read time and is never persisted as feedback identity.
@@ -1381,4 +1382,4 @@ The first repository slice contains local reads and the three state mutations: p
 - SQLDelight generation and migration verification for migration 24.
 - Real in-memory SQLite repository tests using the existing JDBC driver/test database factory.
 - Exact-pair identity, one-row uniqueness, state independence, idempotency, Incognito rejection, source-entry absence, and orphan retention.
-- Transaction rollback and coordinator-ordering coverage before the repository is considered complete.
+- Real SQLite transaction rollback and shared-coordinator ordering tests are included; CI must verify them on the exact PR head.
