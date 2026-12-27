@@ -27,11 +27,16 @@ class HomeFeedbackIncognitoPolicyImplTest {
     @Test
     fun `unknown and unloaded sources fail closed`() = kotlinx.coroutines.test.runTest {
         every { globalPreference.get() } returns false
-        policy.resolve(null) shouldBe HomeFeedbackSourceIdentity.Unknown
-        policy.isIncognito(HomeFeedbackSourceIdentity.Unknown) shouldBe true
+        val unknown = policy.withIdentity(null) { it }
+        unknown shouldBe HomeFeedbackSourceIdentity.Unknown
+        policy.isIncognito(unknown) shouldBe true
 
-        coEvery { extensionManager.getExtensionPackage(42L) } returns null
-        val unloaded = policy.resolve(42L)
+        coEvery {
+            extensionManager.withExtensionPackageForSource<HomeFeedbackSourceIdentity>(42L, any())
+        } coAnswers {
+            secondArg<suspend (String?) -> HomeFeedbackSourceIdentity>().invoke(null)
+        }
+        val unloaded = policy.withIdentity(42L) { it }
         unloaded shouldBe HomeFeedbackSourceIdentity.Unknown
         policy.isIncognito(unloaded) shouldBe true
     }
@@ -39,7 +44,7 @@ class HomeFeedbackIncognitoPolicyImplTest {
     @Test
     fun `local source follows only global Incognito preference`() = kotlinx.coroutines.test.runTest {
         every { globalPreference.get() } returns false
-        val local = policy.resolve(0L)
+        val local = policy.withIdentity(0L) { it }
         local shouldBe HomeFeedbackSourceIdentity.Local
         policy.isIncognito(local) shouldBe false
         every { globalPreference.get() } returns true
@@ -50,13 +55,16 @@ class HomeFeedbackIncognitoPolicyImplTest {
     fun `extension source checks global and captured package membership`() = kotlinx.coroutines.test.runTest {
         every { globalPreference.get() } returns false
         every { extensionPreference.get() } returns setOf("org.example.reader")
-        coEvery { extensionManager.getExtensionPackage(42L) } returns "org.example.reader"
+        coEvery {
+            extensionManager.withExtensionPackageForSource<HomeFeedbackSourceIdentity>(42L, any())
+        } coAnswers {
+            secondArg<suspend (String?) -> HomeFeedbackSourceIdentity>().invoke("org.example.reader")
+        }
 
-        val extension = policy.resolve(42L)
+        val extension = policy.withIdentity(42L) { it }
         extension shouldBe HomeFeedbackSourceIdentity.Extension(42L, "org.example.reader")
         policy.isIncognito(extension) shouldBe true
 
-        coEvery { extensionManager.getExtensionPackage(42L) } returns null
         policy.isIncognito(extension) shouldBe true
 
         every { extensionPreference.get() } returns emptySet()
