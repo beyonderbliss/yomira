@@ -8,9 +8,11 @@ import tachiyomi.domain.homefeedback.model.HomeFeedbackLifecycleResult
 /**
  * Local-only, source-entry-scoped feedback storage.
  *
- * Implementations must serialize writes with Incognito preference mutations,
- * reject unresolved/Incognito sources, and retain records independently of
- * the lifetime of their local manga rows.
+ * Implementations must serialize preference-evidence writes with Incognito
+ * preference mutations, reject unresolved/Incognito identities for create/update
+ * and rebind, and retain records independently of local manga-row lifetime.
+ * Explicit deletion and Clear All are data-management actions, not preference
+ * evidence, and remain available while Incognito is active.
  */
 interface HomeFeedbackRepository {
     suspend fun getAll(): List<HomeFeedback>
