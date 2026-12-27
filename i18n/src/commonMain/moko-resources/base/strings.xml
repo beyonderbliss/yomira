@@ -933,7 +933,28 @@
     <!-- Source Screen -->
     <string name="source_empty_screen">No source found</string>
     <string name="source_health">Source health</string>
+    <string name="source_health">Source health</string>
     <string name="source_health_no_observations">No observations recorded yet</string>
+    <string name="source_health_status_healthy">Healthy</string>
+    <string name="source_health_status_degraded">Degraded</string>
+    <string name="source_health_status_network_restricted">Network restricted</string>
+    <string name="source_health_status_challenge">Verification required</string>
+    <string name="source_health_status_source_failure">Repeated source failure</string>
+    <string name="source_health_status_unknown">Unknown</string>
+    <string name="source_health_confidence_low">low confidence</string>
+    <string name="source_health_confidence_medium">medium confidence</string>
+    <string name="source_health_confidence_high">high confidence</string>
+    <string name="source_health_recommendation_healthy">No action is needed for this observed operation.</string>
+    <string name="source_health_recommendation_degraded">Some attempts failed. Retry later and watch whether the pattern continues.</string>
+    <string name="source_health_recommendation_network_restricted">Access differs across observed network conditions. Check your connection or VPN; this alone does not mean the source is broken.</string>
+    <string name="source_health_recommendation_challenge">The site requested additional verification. Open it directly or try again later; this is not proof that the source is broken.</string>
+    <string name="source_health_recommendation_source_failure">Repeated deterministic failures were observed. Check for an extension update before considering another source.</string>
+    <string name="source_health_recommendation_unknown">There is not enough evidence to judge this operation.</string>
+    <string name="source_health_recommendation_stale">These observations are older than 24 hours. Run the operation again to refresh this assessment.</string>
+    <string name="source_health_recommendation_image_decode">This is a local image-processing issue, not evidence that the remote source is unavailable.</string>
+    <string name="source_health_recommendation_local_cache">This is a local cache operation. Check device storage or app cache rather than changing sources.</string>
+    <string name="source_health_recommendation_rate_limited">The site is rate-limiting requests. Wait before trying again.</string>
+    <string name="source_health_recommendation_network">A network error was observed. Check your internet connection, then retry.</string>
 
     <!-- Source Filter Screen -->
     <string name="source_filter_empty_screen">No installed source found</string>
