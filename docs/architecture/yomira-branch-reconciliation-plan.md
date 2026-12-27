@@ -198,7 +198,7 @@ Because the file-level changes were already present, no source files were overwr
 
 PR #8 was not merged wholesale. Its Incognito coordination implementation, feedback-only source policy, focused tests, and Home Personalization contract were selectively integrated:
 
-- One app-scoped `IncognitoWriteCoordinator` serializes the known global More switch, per-extension toggle, relaunch reset, and app-preference restore writes.
+- One app-scoped `IncognitoWriteCoordinator` serializes the global More switch, per-extension toggle, relaunch reset, notification action that disables Incognito, and app-preference restore writes.
 - The feedback-only source policy distinguishes LocalSource, active extension identity, and Unknown. Unknown/unloaded non-local identities fail closed.
 - Source identity is resolved before entering the coordinator; preference evaluation occurs while holding it.
 - App preference restore is serialized as one operation. The Mihon backup representation is unchanged.
@@ -252,3 +252,8 @@ The combined branch changes the production application ID from `app.mihon` to `a
 ### 8.9 Validation status after final-review corrections
 
 The earlier Build & Test PASS on `c9bf663` remains valid for that exact earlier head only. The source-scoped retrieval correction changes Kotlin and SQLDelight query code, so a new Build & Test run must pass on the latest PR head before this review can be closed. No APK build, private signing, or Android device test has been performed.
+
+
+### 8.10 Complete global Incognito writer coverage
+
+The final review found one additional global writer: the system notification action handled by `App.DisableIncognitoReceiver`. It previously wrote `incognitoMode` directly. The receiver now uses `goAsync()` and the same app-scoped `IncognitoWriteCoordinator`, then finishes the pending broadcast in a `finally` block. The global More switch, relaunch reset, notification reset, per-extension toggle, and app-preference restore now all route through the shared coordinator. This correction requires fresh CI validation.
