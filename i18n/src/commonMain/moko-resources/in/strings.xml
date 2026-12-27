@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="home_subtitle">Sudut kecil untuk cerita-cerita yang kamu sukai.</string>
     <string name="categories">Kategori</string>
     <string name="manga">Entri pustaka</string>
     <string name="chapters">Bab</string>
