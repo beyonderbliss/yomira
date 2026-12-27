@@ -1320,3 +1320,19 @@ These tests are added but their execution result must be reported separately fro
 - Unit tests: **passed**, including the new coordinator ordering, policy, restore, and backup compatibility tests.
 - SQLDelight migration verification: **passed**.
 - No feedback schema or migration was introduced. A future repository-level test must still prove that the coordinator remains held until a real SQL transaction commits or rolls back.
+
+
+## 19. Source Health relationship and non-coupling
+
+Source Health is an operational diagnostic system, not a taste or preference model.
+
+- Its assessments are scoped to a source, operation, and observed network context. They describe evidence about the operation, not the user's opinion of the manga or extension.
+- Source Health status, confidence, failure class, network context, and observation frequency must not become positive/negative preference signals, popularity signals, or ranking weights.
+- Current Home sections and the first local personalization foundation remain usable without Source Health data. No Source Health runtime dependency, evaluator call, network probe, extension request, VPN action, or automatic source migration is part of this contract.
+- If a future discovery feature uses Source Health, it may do so only as optional, fresh, operation-relevant availability context or eligibility information. Missing/stale assessments remain unknown and must not be interpreted as healthy or globally unavailable.
+- Source Health events must never be used to reconstruct reading behavior or Incognito activity, and health assessments must not be transferred across source entries as if they established manga identity.
+- The current Source Health runtime consumer is the Extension Details surface. That integration does not imply Home recommendation integration.
+
+The Incognito write coordinator and feedback-only source policy are a separate boundary: they serialize known preference writes and fail closed for unresolved feedback source identities. They do not change Mihon's existing `GetIncognitoState`, Reader lifecycle, route, banner, or keyboard behavior. When a feedback repository is added, it must retain the same coordinator through SQL commit/rollback; no feedback persistence schema or repository is introduced by this contract update.
+
+See [Yomira Source Health Contract](source-health-contract.md) for the diagnostic evidence model and its operational boundaries.
