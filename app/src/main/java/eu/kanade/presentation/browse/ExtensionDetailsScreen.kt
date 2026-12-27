@@ -432,24 +432,39 @@ private fun SourceSwitchPreference(
 ) {
     val context = LocalContext.current
 
+    val noObservations = stringResource(MR.strings.source_health_no_observations)
+    val statusLabels = mapOf(
+        SourceHealthStatus.HEALTHY to stringResource(MR.strings.source_health_status_healthy),
+        SourceHealthStatus.DEGRADED to stringResource(MR.strings.source_health_status_degraded),
+        SourceHealthStatus.NETWORK_RESTRICTED to stringResource(MR.strings.source_health_status_network_restricted),
+        SourceHealthStatus.CHALLENGE_PROTECTED to stringResource(MR.strings.source_health_status_challenge),
+        SourceHealthStatus.SOURCE_FAILURE to stringResource(MR.strings.source_health_status_source_failure),
+        SourceHealthStatus.UNKNOWN to stringResource(MR.strings.source_health_status_unknown),
+    )
+    val confidenceLabels = mapOf(
+        tachiyomi.domain.source.health.SourceHealthConfidence.LOW to stringResource(MR.strings.source_health_confidence_low),
+        tachiyomi.domain.source.health.SourceHealthConfidence.MEDIUM to stringResource(MR.strings.source_health_confidence_medium),
+        tachiyomi.domain.source.health.SourceHealthConfidence.HIGH to stringResource(MR.strings.source_health_confidence_high),
+    )
+    val recommendationLabels = mapOf(
+        "healthy" to stringResource(MR.strings.source_health_recommendation_healthy),
+        "degraded" to stringResource(MR.strings.source_health_recommendation_degraded),
+        "network_restricted" to stringResource(MR.strings.source_health_recommendation_network_restricted),
+        "challenge" to stringResource(MR.strings.source_health_recommendation_challenge),
+        "source_failure" to stringResource(MR.strings.source_health_recommendation_source_failure),
+        "unknown" to stringResource(MR.strings.source_health_recommendation_unknown),
+        "stale" to stringResource(MR.strings.source_health_recommendation_stale),
+        "image_decode" to stringResource(MR.strings.source_health_recommendation_image_decode),
+        "local_cache" to stringResource(MR.strings.source_health_recommendation_local_cache),
+        "rate_limited" to stringResource(MR.strings.source_health_recommendation_rate_limited),
+        "network" to stringResource(MR.strings.source_health_recommendation_network),
+    )
+
     val healthSummary = healthAssessments
         .sortedWith(compareBy({ it.operation.name }, { it.networkContext?.transport?.name.orEmpty() }))
         .joinToString(separator = "\n") { assessment ->
             val operation = assessment.operation.name.lowercase().replace('_', ' ')
                 .replaceFirstChar { it.uppercase() }
-            val status = when (assessment.status) {
-                SourceHealthStatus.HEALTHY -> MR.strings.source_health_status_healthy
-                SourceHealthStatus.DEGRADED -> MR.strings.source_health_status_degraded
-                SourceHealthStatus.NETWORK_RESTRICTED -> MR.strings.source_health_status_network_restricted
-                SourceHealthStatus.CHALLENGE_PROTECTED -> MR.strings.source_health_status_challenge
-                SourceHealthStatus.SOURCE_FAILURE -> MR.strings.source_health_status_source_failure
-                SourceHealthStatus.UNKNOWN -> MR.strings.source_health_status_unknown
-            }
-            val confidence = when (assessment.confidence) {
-                tachiyomi.domain.source.health.SourceHealthConfidence.LOW -> MR.strings.source_health_confidence_low
-                tachiyomi.domain.source.health.SourceHealthConfidence.MEDIUM -> MR.strings.source_health_confidence_medium
-                tachiyomi.domain.source.health.SourceHealthConfidence.HIGH -> MR.strings.source_health_confidence_high
-            }
             val context = assessment.networkContext?.let {
                 val vpn = when (it.isVpnActive) {
                     true -> "VPN on"
@@ -458,35 +473,27 @@ private fun SourceSwitchPreference(
                 }
                 "${it.transport.name.lowercase()}, $vpn"
             } ?: "network context unknown"
-            val recommendation = when {
-                assessment.isStale -> MR.strings.source_health_recommendation_stale
-                assessment.operation == SourceOperation.IMAGE_DECODE ->
-                    MR.strings.source_health_recommendation_image_decode
+            val recommendationKey = when {
+                assessment.isStale -> "stale"
+                assessment.operation == SourceOperation.IMAGE_DECODE -> "image_decode"
                 assessment.operation in setOf(
                     SourceOperation.PAGE_LIST_CACHE_READ,
                     SourceOperation.PAGE_LIST_CACHE_WRITE,
                     SourceOperation.IMAGE_CACHE_READ,
                     SourceOperation.IMAGE_CACHE_WRITE,
-                ) -> MR.strings.source_health_recommendation_local_cache
-                "RATE_LIMITED" in assessment.reasonCodes ->
-                    MR.strings.source_health_recommendation_rate_limited
-                "NETWORK_ERROR" in assessment.reasonCodes ->
-                    MR.strings.source_health_recommendation_network
-                assessment.status == SourceHealthStatus.NETWORK_RESTRICTED ->
-                    MR.strings.source_health_recommendation_network_restricted
-                assessment.status == SourceHealthStatus.CHALLENGE_PROTECTED ->
-                    MR.strings.source_health_recommendation_challenge
-                assessment.status == SourceHealthStatus.SOURCE_FAILURE ->
-                    MR.strings.source_health_recommendation_source_failure
-                assessment.status == SourceHealthStatus.DEGRADED ->
-                    MR.strings.source_health_recommendation_degraded
-                assessment.status == SourceHealthStatus.HEALTHY ->
-                    MR.strings.source_health_recommendation_healthy
-                else -> MR.strings.source_health_recommendation_unknown
+                ) -> "local_cache"
+                "RATE_LIMITED" in assessment.reasonCodes -> "rate_limited"
+                "NETWORK_ERROR" in assessment.reasonCodes -> "network"
+                assessment.status == SourceHealthStatus.NETWORK_RESTRICTED -> "network_restricted"
+                assessment.status == SourceHealthStatus.CHALLENGE_PROTECTED -> "challenge"
+                assessment.status == SourceHealthStatus.SOURCE_FAILURE -> "source_failure"
+                assessment.status == SourceHealthStatus.DEGRADED -> "degraded"
+                assessment.status == SourceHealthStatus.HEALTHY -> "healthy"
+                else -> "unknown"
             }
-            "$operation: ${stringResource(status)} (${stringResource(confidence)}) · $context\n${stringResource(recommendation)}"
+            "$operation: ${statusLabels.getValue(assessment.status)} (${confidenceLabels.getValue(assessment.confidence)}) · $context\n${recommendationLabels.getValue(recommendationKey)}"
         }.ifEmpty {
-            stringResource(MR.strings.source_health_no_observations)
+            noObservations
         }
 
     TextPreferenceWidget(
