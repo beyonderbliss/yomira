@@ -179,3 +179,28 @@ The final source review rechecked the additive migration, exact-pair LEFT JOIN i
 A focused concurrency test against ExtensionManager's actual install/unload listener is still absent. The implementation uses the same `loadMutex` for the identity lease and extension lifecycle mutations; current tests cover the policy adapter and repository ordering, but do not directly race the real listener against an in-flight feedback transaction. Keep this as a non-blocking test-hardening follow-up rather than claiming it has been tested.
 
 No APK build or Android device test was performed; the consolidated Home batch validation remains deferred.
+
+
+## Home warm editorial layout — source review checkpoint
+
+| Item | Result |
+|---|---|
+| Working branch | `feature/home-warm-editorial-ui` |
+| Base checkpoint | `fd3bd9c13ce876ad71198b68ff0b5631da303d94` |
+| Home Feedback Persistence | PR #11 merged to `main` as `7f67abe34bdfc337d6dfb8102bee9b653cd8d50a` |
+| Source review | Completed for HomeTab, Home-only theme, feedback identity adapter, and EN/ID strings |
+| Build & Test | Pending on the reconciled PR head |
+| APK / Android device test | Not performed; reserved for the consolidated Home batch |
+
+### Review findings and corrections
+
+- Home remains a local presentation layer: Continue Reading uses the existing chapter/manga path, Recently Read routes to History, and New in Your Library routes to Updates. The Picked for You card remains an explicit placeholder; no recommendation engine or Source Health dependency is introduced.
+- The Home-only theme reads the parent theme's background luminance to select light/dark palettes. It is scoped inside HomeTab and does not replace the user's global app theme.
+- Light-theme sage was darkened to `#64715A` and terracotta to `#945A46`. Against the Home background `#F5F1E9`, the calculated contrast ratios are approximately 4.60:1 and 4.89:1 respectively. White text on those fills is approximately 5.18:1 and 5.68:1.
+- The Updates shelf originally keyed LazyRow items by `mangaId`, but its model is chapter-scoped (`UpdatesWithRelations.chapterId`) and can contain multiple chapter rows for one manga. The key now uses `chapterId` to avoid duplicate Compose lazy-item keys.
+- `HomeFeedbackTarget` maps `Manga.source` and `Manga.url` to the repository's exact `sourceId` / `remoteUrl` pair. This is identity preparation only; no feedback controls or writes are added to the layout in this slice.
+- Existing Home sections and the navigation destinations remain unchanged. No new network requests, metadata matching, ranking, prefetch, or Source Health coupling were introduced.
+
+### Validation boundary
+
+The source review and focused corrections are complete, but the branch has not yet passed a fresh Build & Test run after these edits and after PR #11 was merged. Treat formatting, compilation, unit tests, and SQLDelight migration verification as pending until the reconciled PR head reports success. APK generation and Android runtime behavior remain unverified until the agreed consolidated device-test stage.

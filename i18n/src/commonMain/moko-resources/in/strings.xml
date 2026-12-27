@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="home_subtitle">Sudut kecil untuk cerita-cerita yang kamu sukai.</string>
     <string name="categories">Kategori</string>
     <string name="manga">Entri pustaka</string>
     <string name="chapters">Bab</string>
@@ -9,6 +10,9 @@
     <string name="label_download_queue">Antrean unduhan</string>
     <string name="label_library">Pustaka</string>
     <string name="label_recent_manga">Riwayat</string>
+    <string name="home_picked_for_you">Pilihan untukmu</string>
+    <string name="home_personal_pick_empty_title">Pilihan berikutnya sedang disiapkan.</string>
+    <string name="home_personal_pick_empty_body">Rekomendasi manga personalmu akan muncul di sini setelah fiturnya siap.</string>
     <string name="home_recently_read">Baru dibaca</string>
     <string name="home_reading_updates">Pembaruan di pustaka</string>
     <string name="home_see_all">Lihat semua</string>
