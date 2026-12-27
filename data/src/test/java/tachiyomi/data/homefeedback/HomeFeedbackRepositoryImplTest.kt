@@ -110,6 +110,26 @@ class HomeFeedbackRepositoryImplTest {
     }
 
     @Test
+    fun clearingPreferenceReturnsToNeutralWithoutChangingOtherDimensions() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+
+        repository.setPreference(SOURCE_ID, SOURCE_URL, HomeFeedbackPreference.MORE_LIKE_THIS, 100)
+        repository.setAlreadyRead(SOURCE_ID, SOURCE_URL, true, 110)
+        repository.setHidden(SOURCE_ID, SOURCE_URL, true, 120)
+
+        assertEquals(
+            HomeFeedbackWriteResult.Saved,
+            repository.setPreference(SOURCE_ID, SOURCE_URL, HomeFeedbackPreference.NEUTRAL, 130),
+        )
+
+        val updated = repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)
+        assertEquals(HomeFeedbackPreference.NEUTRAL, updated?.preference)
+        assertTrue(updated?.alreadyRead == true)
+        assertTrue(updated?.hidden == true)
+        assertEquals(130L, updated?.updatedAtEpochMs)
+    }
+
+    @Test
     fun alreadyReadAndHiddenRemainIndependentFromPreference() = runBlocking {
         insertManga(SOURCE_ID, SOURCE_URL)
 
