@@ -3,8 +3,13 @@
 CREATE TABLE home_feedback(
     feedback_id TEXT NOT NULL PRIMARY KEY,
     identity_namespace TEXT NOT NULL,
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('local', 'extension')),
     source_package_name TEXT,
     source_id INTEGER NOT NULL,
+    CHECK (
+        (source_kind = 'local' AND source_package_name IS NULL) OR
+        (source_kind = 'extension' AND source_package_name IS NOT NULL)
+    ),
     remote_url TEXT NOT NULL,
     preference_stance TEXT NOT NULL CHECK (
         preference_stance IN ('neutral', 'more_like_this', 'not_interested')
