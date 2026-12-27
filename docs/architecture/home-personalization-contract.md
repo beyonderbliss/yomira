@@ -658,7 +658,7 @@ Required invariants:
 7. A record with all three dimensions reset to neutral/false may be deleted as an explicit user action; merely rebuilding a profile must not delete it.
 8. Rebinding preserves the feedback record identity and all three state dimensions, while replacing its source-entry binding only after confirmation.
 9. Rebinding must not overwrite or merge another record silently.
-10. No feedback record may be created or changed while Incognito is active at the action/persistence boundary.
+10. Preference-evidence mutations (create/update/rebind) are blocked while Incognito is active at the persistence boundary. Explicit deletion and Clear All are data-management actions, are serialized with feedback writes, and remain available during Incognito.
 
 A Yomira-generated UUID is recommended as the opaque feedback record identifier. It is a local record identifier only; it does not prove content equivalence and is not a substitute for the source-entry pair.
 
@@ -686,8 +686,9 @@ Before committing a rebind, Yomira must:
 4. Check that no other feedback record is already bound to the target pair.
 5. Require a second explicit confirmation.
 6. Preserve the original feedback record ID and all feedback dimensions.
-7. Record the new exact pair and the rebind timestamp for audit/debug purposes.
-8. Make the operation atomic: either the binding changes completely or nothing changes.
+7. Evaluate Incognito for both the stored old identity and the current target identity. The old identity must be recoverable even when its extension is no longer loaded.
+8. Record the new exact pair and the rebind timestamp for audit/debug purposes.
+9. Make the operation atomic: either the binding changes completely or nothing changes.
 
 If the target is already bound to another feedback record, do not merge, overwrite, or auto-delete either record. Present a conflict requiring a separate, explicitly designed resolution flow. The first implementation may simply disallow rebind into an occupied target.
 
@@ -710,7 +711,7 @@ If an extension changes its source ID or URL, the existing feedback remains orph
 
 ### 14.8 Identity versioning and future portability
 
-The conceptual identity namespace is versioned as `mihon-source-entry/v1`. This is a domain contract label, not a selected database column or serialized schema.
+The conceptual identity namespace is versioned as `mihon-source-entry/v1`. The persisted feedback record also captures source kind and, for extension entries, the extension package name as Incognito-policy context. This package snapshot is not part of the source-entry key and must never be used for automatic cross-source matching.
 
 A future dedicated Yomira export/import format must include:
 - Export format version.
@@ -1371,13 +1372,14 @@ The current Source Health observation call sites may persist sanitized operation
 - The lease uses ExtensionManager's existing lifecycle mutex and remains held through preference evaluation and the complete SQL transaction, preventing extension load/unload/remapping from interleaving with a feedback write.
 - Lock order is lifecycle lease → shared Incognito coordinator → SQL transaction; extension lifecycle code does not acquire the Incognito coordinator.
 - A feedback row can be created only if the exact manga source-entry pair exists inside the transaction.
+- Source kind and extension package name are captured at creation for later policy evaluation; the package name is not part of the source-entry identity key.
 - The local manga row ID is derived at read time and is never persisted as feedback identity.
 - Manga deletion leaves feedback intact; exact-pair LEFT JOIN classifies it as orphaned.
 - Repeated active selections are idempotent; the three state dimensions update independently.
 
 ### 22.3 First implementation scope
 
-The repository slice contains local reads and the three state mutations: preference stance, Already read, and Hidden. It also exposes explicit orphan-only deletion and a separately confirmed Clear All operation. These data-management actions serialize with feedback writes but remain available during Incognito because they do not create preference evidence. No UI, ranking, profile aggregation, automatic signals, user-confirmed rebind, or export/import is included yet.
+The repository slice contains local reads and the three state mutations: preference stance, Already read, and Hidden. It also exposes explicit orphan-only deletion, separately confirmed Clear All, and a user-confirmed transactional rebind. Deletion and Clear All serialize with feedback writes but remain available during Incognito because they do not create preference evidence. Rebind preserves the feedback ID and dimensions, checks both old and target Incognito identities, requires an attached target manga row, rejects occupied targets, and updates the exact pair atomically. No UI, ranking, profile aggregation, automatic signals, or export/import is included yet.
 
 ### 22.4 Validation required
 
@@ -1408,10 +1410,22 @@ The repository slice contains local reads and the three state mutations: prefere
 ### 23.2 Review limitations retained for follow-up
 
 - The current tests exercise the policy adapter and repository ordering, but do not directly stress ExtensionManager's real load/unload listener against an in-flight lease. Add a focused lifecycle concurrency test if ExtensionManager test seams can be introduced without broad production refactoring.
-- Explicit orphan-only deletion and confirmed Clear All are implemented at the repository boundary. The current tests verify stale/attached records cannot be deleted as orphans and Clear All cannot run without confirmation.
-- User-confirmed rebind is still absent. Before implementing it, settle how the old source's Incognito identity is evaluated when that source is no longer loaded; the current record stores source ID and URL, but not the old extension package name. No automatic orphan cleanup or identity migration is allowed.
+- Explicit orphan-only deletion, confirmed Clear All, and user-confirmed transactional rebind are implemented at the repository boundary. The feedback record stores source kind and the extension package snapshot so the old identity can still be checked after the extension unloads. Tests cover confirmation, stale selection, missing/occupied target, old/target Incognito checks, and state preservation. No automatic orphan cleanup or identity migration is allowed.
 - No UI, APK build, or Android device test is included in this PR.
 
 ### 23.3 Next implementation slice
 
 Complete the feedback lifecycle before profile aggregation: explicit deletion of one orphan, separately confirmed Clear All Home Feedback, and a user-confirmed transactional rebind that preserves feedback ID and all three state dimensions. Rebind must check both source policies, require the target pair to exist, reject an occupied target, guard against stale selection, and retain the exact-pair identity rules in §§14.6–14.7. After that, build the read-only local preference profile from the approved feedback and curated-interest inputs; do not add ranking weights in the lifecycle slice.
+
+
+### 23.4 Completed feedback lifecycle follow-up
+
+The persistence branch now also includes:
+
+- `source_kind` and nullable `source_package_name` on the feedback record. Local entries store kind `local` and no package; extension entries store kind `extension` and the exact package name captured under the ExtensionManager lifecycle lease. This is policy context, not an identity-matching shortcut.
+- Explicit orphan deletion guarded by feedback ID, expected old pair, and a transactional orphan check.
+- Explicit Clear All guarded by a confirmation argument. It remains usable during Incognito because it deletes user data rather than creating preference evidence; it still serializes with other feedback mutations.
+- Explicit rebind guarded by confirmation, stale old-pair detection, orphan status, target existence, target uniqueness, and both old/target Incognito policy checks. The source package snapshot allows the old policy to be evaluated even if its extension is no longer loaded.
+- Rebind preserves the feedback UUID and all three feedback dimensions, and updates source binding plus rebind timestamp in one SQL transaction.
+
+This completes the repository-level feedback lifecycle. The user-facing management UI and the local preference profile remain separate next slices.
