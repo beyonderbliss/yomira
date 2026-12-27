@@ -75,13 +75,14 @@ class MoreViewModel(
 
     var downloadedOnly by preferences.downloadedOnly.asState(viewModelScope)
 
-    private val incognitoModeState = preferences.incognitoMode.asState(viewModelScope)
+    private val incognitoModePreference = preferences.incognitoMode
+    private val incognitoModeState = incognitoModePreference.asState(viewModelScope)
     var incognitoMode: Boolean
         get() = incognitoModeState.value
         set(value) {
             viewModelScope.launch {
                 incognitoWriteCoordinator.withLock {
-                    preferences.incognitoMode.set(value)
+                    incognitoModePreference.set(value)
                 }
             }
         }
