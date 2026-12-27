@@ -221,6 +221,7 @@ class SourceHealthEvaluatorTest {
         override suspend fun record(event: SourceHealthEvent) = Unit
         override suspend fun recordBatch(events: List<SourceHealthEvent>) = Unit
         override suspend fun getRecent(limit: Long): List<SourceHealthEvent> = emptyList()
+        override suspend fun getRecentForSources(sourceIds: List<Long>, limit: Long): List<SourceHealthEvent> = emptyList()
         override suspend fun prune(nowEpochMs: Long) = Unit
         override suspend fun clearAll() = Unit
     }
