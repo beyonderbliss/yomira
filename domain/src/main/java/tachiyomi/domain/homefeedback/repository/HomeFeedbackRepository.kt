@@ -1,9 +1,9 @@
 package tachiyomi.domain.homefeedback.repository
 
 import tachiyomi.domain.homefeedback.model.HomeFeedback
+import tachiyomi.domain.homefeedback.model.HomeFeedbackLifecycleResult
 import tachiyomi.domain.homefeedback.model.HomeFeedbackPreference
 import tachiyomi.domain.homefeedback.model.HomeFeedbackWriteResult
-import tachiyomi.domain.homefeedback.model.HomeFeedbackLifecycleResult
 
 /**
  * Local-only, source-entry-scoped feedback storage.
