@@ -1259,20 +1259,22 @@ The lease waits for initial extension loading before taking the lifecycle mutex.
 
 ### 19.4 Updated feasibility conclusion
 
-Strict serialization is feasible for the known Incognito preference writers without changing existing Mihon UI/Reader/navigation behavior. It is not a universal lock over extension installation/removal. The safe feedback design is a two-part gate:
+Strict serialization is feasible without changing existing Mihon UI/Reader/navigation behavior when the two independent mutation domains are ordered explicitly:
 
-- Resolve source identity first; unknown/unloaded non-local source fails closed.
-- Serialize preference snapshot + SQL transaction against every known Incognito preference mutation and app restore.
+- The ExtensionManager lifecycle lease serializes source-ID/package mapping against extension load, unload, and remapping.
+- The shared Incognito preference coordinator serializes global/per-extension preference writes and app preference restore against feedback persistence.
+- Feedback writes acquire these in the fixed order: extension lifecycle lease → Incognito preference coordinator → SQL transaction.
+- Unknown, unloaded, or ambiguously mapped non-local sources fail closed; LocalSource is governed by global Incognito only.
 
-The global/per-extension preference values and existing Mihon semantics remain unchanged. This feature adds only deterministic ordering for feedback persistence and safe source classification.
+The global/per-extension preference values and existing Mihon semantics remain unchanged. The lease protects an in-flight feedback write; it does not create cross-source identity or automatically rebind old feedback after a source ID changes.
 
 ### 19.5 Additional tests
 
 - LocalSource is recognized as a known non-extension source and is blocked only by global Incognito.
 - Active extension resolves package identity and honors per-extension preference.
 - Unloaded extension represented by StubSource is unresolved and feedback write is rejected.
-- Extension unload after a valid package snapshot does not cause the in-flight operation to fall through as non-Incognito.
-- Source ID remapping to a different package is rejected or serialized by an explicit identity-generation mechanism.
+- Extension unload/remapping waits until an in-flight feedback write releases the lifecycle lease.
+- Multiple loaded packages claiming the same source ID are ambiguous and fail closed.
 
 
 ## 20. Incognito coordination implementation checkpoint — 2026-12-27
