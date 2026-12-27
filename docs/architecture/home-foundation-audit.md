@@ -520,7 +520,7 @@ No schema, migration, repository, policy interface, test, or runtime behavior ch
 - Global user-facing switch: `MoreScreen` → `MoreViewModel.incognitoMode` → `PreferenceMutableState` directly writes the global preference.
 - Global relaunch reset: `MainActivity` resets `BasePreferences.incognitoMode` to false on relaunch.
 - No additional global enable switch was found in the inspected SettingsAdvanced, SettingsSecurity, or Reader settings.
-- Important additional writer: `PreferenceRestorer.restoreApp` can restore both keys through generic `PreferenceStore.getBoolean(key).set` / `getStringSet(key).set`.
+- Important additional writer: `PreferenceRestorer.restoreApp` can restore `incognito_extensions` through the generic StringSet preference branch.
 - Global `incognito_mode` is app-state-prefixed and excluded by `PreferenceBackupCreator`; ordinary `incognito_extensions` is eligible for app backup.
 
 ### 28.2 Read-only paths / compatibility boundaries
