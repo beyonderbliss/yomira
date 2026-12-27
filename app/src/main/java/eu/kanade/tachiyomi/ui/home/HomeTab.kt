@@ -1,21 +1,30 @@
 package eu.kanade.tachiyomi.ui.home
 
 import androidx.activity.compose.ReportDrawnWhen
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,52 +33,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.result.LocalResultEventBus
-import dev.zacsweers.metro.AppScope
-import dev.zacsweers.metro.ContributesIntoMap
-import dev.zacsweers.metro.Inject
-import dev.zacsweers.metro.binding
-import dev.zacsweers.metrox.viewmodel.ViewModelKey
-import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.minus
-import logcat.LogPriority
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
-import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.chapter.model.Chapter
-import tachiyomi.domain.history.interactor.GetHistory
-import tachiyomi.domain.history.interactor.GetNextChapters
-import tachiyomi.domain.history.model.HistoryWithRelations
-import tachiyomi.domain.manga.interactor.GetManga
-import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.manga.model.asMangaCover
-import tachiyomi.domain.updates.interactor.GetUpdates
-import tachiyomi.domain.updates.model.UpdatesWithRelations
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
-import kotlin.time.Clock
 
 @Composable
 fun HomeTab() {
@@ -89,60 +70,38 @@ fun HomeTab() {
         .filterNot { it.mangaId in readingMangaIds }
         .take(4)
 
-    Scaffold { contentPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(contentPadding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                text = stringResource(MR.strings.home),
-                style = MaterialTheme.typography.headlineMedium,
-            )
-            Text(
-                text = stringResource(MR.strings.home_subtitle),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(MR.strings.home_continue_reading),
-                style = MaterialTheme.typography.titleLarge,
-            )
+    YomiraHomeTheme {
+        Scaffold { contentPadding ->
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(contentPadding)
+                        .padding(horizontal = 20.dp, vertical = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(28.dp),
+                ) {
+                    HomeIntroduction()
 
-            when {
-                state.isLoading -> CircularProgressIndicator()
-                state.hasError -> Text(stringResource(MR.strings.home_loading_error))
-                state.readingItem != null -> {
-                    val item = requireNotNull(state.readingItem)
-                    Card {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            MangaCover.Book(
-                                data = item.manga.asMangaCover(),
-                                modifier = Modifier.width(104.dp),
-                                contentDescription = item.manga.title,
+                    // Deliberately honest until a real recommendation provider is integrated.
+                    HomePersonalPickPlaceholder()
+
+                    HomeSection(
+                        title = stringResource(MR.strings.home_continue_reading),
+                    ) {
+                        when {
+                            state.isLoading -> HomeLoadingState()
+                            state.hasError -> HomeMessageCard(
+                                message = stringResource(MR.strings.home_loading_error),
                             )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = item.manga.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Text(
-                                    text = item.chapter.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Button(
-                                    onClick = {
+                            state.readingItem != null -> {
+                                val item = requireNotNull(state.readingItem)
+                                ContinueReadingCard(
+                                    item = item,
+                                    onContinue = {
                                         context.startActivity(
                                             ReaderActivity.newIntent(
                                                 context,
@@ -151,97 +110,68 @@ fun HomeTab() {
                                             ),
                                         )
                                     },
-                                ) {
-                                    Text(stringResource(MR.strings.home_continue))
+                                )
+                            }
+                            else -> HomeMessageCard(
+                                message = stringResource(MR.strings.home_no_reading),
+                            )
+                        }
+                    }
+
+                    if (recentlyRead.isNotEmpty()) {
+                        HomeSection(
+                            title = stringResource(MR.strings.home_recently_read),
+                            onSeeAll = { resultBus.sendResult(result = TabEvent.History) },
+                        ) {
+                            LazyRow(
+                                contentPadding = PaddingValues(end = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                items(
+                                    items = recentlyRead,
+                                    key = { it.mangaId },
+                                ) { item ->
+                                    HomeShelfCard(
+                                        title = item.title,
+                                        cover = {
+                                            MangaCover.Book(
+                                                data = item.coverData,
+                                                contentDescription = item.title,
+                                                onClick = { navigator.push(MangaRoute(item.mangaId)) },
+                                            )
+                                        },
+                                    )
                                 }
                             }
                         }
                     }
-                }
-                else -> Text(stringResource(MR.strings.home_no_reading))
-            }
 
-            if (recentlyRead.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(MR.strings.home_recently_read),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    TextButton(onClick = { resultBus.sendResult(result = TabEvent.History) }) {
-                        Text(stringResource(MR.strings.home_see_all))
-                    }
-                }
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(
-                        items = recentlyRead,
-                        key = { it.mangaId },
-                    ) { item ->
-                        Column(
-                            modifier = Modifier.width(104.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                    if (readingUpdates.isNotEmpty()) {
+                        HomeSection(
+                            title = stringResource(MR.strings.home_reading_updates),
+                            onSeeAll = { resultBus.sendResult(result = TabEvent.Updates) },
                         ) {
-                            MangaCover.Book(
-                                data = item.coverData,
-                                contentDescription = item.title,
-                                onClick = { navigator.push(MangaRoute(item.mangaId)) },
-                            )
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 2,
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (readingUpdates.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(MR.strings.home_reading_updates),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    TextButton(onClick = { resultBus.sendResult(result = TabEvent.Updates) }) {
-                        Text(stringResource(MR.strings.home_see_all))
-                    }
-                }
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(
-                        items = readingUpdates,
-                        key = { it.mangaId },
-                    ) { item ->
-                        Column(
-                            modifier = Modifier.width(112.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            MangaCover.Book(
-                                data = item.coverData,
-                                contentDescription = item.mangaTitle,
-                                onClick = { navigator.push(MangaRoute(item.mangaId)) },
-                            )
-                            Text(
-                                text = item.mangaTitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 2,
-                            )
-                            Text(
-                                text = item.chapterName,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(end = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                items(
+                                    items = readingUpdates,
+                                    key = { it.mangaId },
+                                ) { item ->
+                                    HomeShelfCard(
+                                        title = item.mangaTitle,
+                                        subtitle = item.chapterName,
+                                        cover = {
+                                            MangaCover.Book(
+                                                data = item.coverData,
+                                                contentDescription = item.mangaTitle,
+                                                onClick = { navigator.push(MangaRoute(item.mangaId)) },
+                                            )
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -266,6 +196,254 @@ fun HomeTab() {
         }
     }
     ReportDrawnWhen { !state.isLoading }
+}
+
+@Composable
+private fun HomeIntroduction() {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text(
+            text = "YOMIRA",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            letterSpacing = 2.2.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = stringResource(MR.strings.home),
+            style = MaterialTheme.typography.displaySmall,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = stringResource(MR.strings.home_subtitle),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun HomePersonalPickPlaceholder() {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = stringResource(MR.strings.home_picked_for_you),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 54.dp, height = 72.dp)
+                        .padding(1.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "✦",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(MR.strings.home_personal_pick_empty_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(MR.strings.home_personal_pick_empty_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSection(
+    title: String,
+    onSeeAll: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (onSeeAll != null) {
+                TextButton(
+                    onClick = onSeeAll,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = stringResource(MR.strings.home_see_all),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+private fun ContinueReadingCard(
+    item: HomeViewModel.ReadingItem,
+    onContinue: () -> Unit,
+) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MangaCover.Book(
+                data = item.manga.asMangaCover(),
+                modifier = Modifier.width(112.dp),
+                contentDescription = item.manga.title,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = item.manga.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = item.chapter.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Button(
+                    onClick = onContinue,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Text(stringResource(MR.strings.home_continue))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeShelfCard(
+    title: String,
+    subtitle: String? = null,
+    cover: @Composable () -> Unit,
+) {
+    Column(
+        modifier = Modifier.width(112.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        cover()
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (subtitle != null) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            Spacer(modifier = Modifier.height(0.dp))
+        }
+    }
+}
+
+@Composable
+private fun HomeMessageCard(message: String) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Text(
+            text = message,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun HomeLoadingState() {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(28.dp),
+                color = MaterialTheme.colorScheme.primary,
+                strokeWidth = 2.dp,
+            )
+        }
+    }
 }
 
 @Inject
