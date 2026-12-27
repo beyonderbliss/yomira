@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test
 import tachiyomi.data.Database
 import tachiyomi.data.createTestDatabase
 import tachiyomi.data.manga.MangaRepositoryImpl
+import tachiyomi.domain.homefeedback.model.HomeFeedbackLifecycleResult
 import tachiyomi.domain.homefeedback.model.HomeFeedbackPreference
 import tachiyomi.domain.homefeedback.model.HomeFeedbackWriteResult
 import tachiyomi.domain.manga.model.Manga
@@ -185,6 +186,58 @@ class HomeFeedbackRepositoryImplTest {
         assertNull(feedback?.attachedMangaId)
         assertEquals(true, feedback?.hidden)
         assertEquals(1, repository.getAll().size)
+    }
+
+    @Test
+    fun deleteOrphanRemovesOnlyTheExpectedDetachedRecord() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+        repository.setHidden(SOURCE_ID, SOURCE_URL, true, 100)
+        val feedback = repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)!!
+
+        database.mangaQueries.deleteNonLibraryManga(listOf(SOURCE_ID), 0L)
+
+        assertEquals(
+            HomeFeedbackLifecycleResult.Deleted,
+            repository.deleteOrphan(feedback.feedbackId, SOURCE_ID, SOURCE_URL),
+        )
+        assertTrue(repository.getAll().isEmpty())
+    }
+
+    @Test
+    fun deleteOrphanRejectsAttachedAndStaleRecords() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+        repository.setHidden(SOURCE_ID, SOURCE_URL, true, 100)
+        val feedback = repository.getBySourceEntry(SOURCE_ID, SOURCE_URL)!!
+
+        assertEquals(
+            HomeFeedbackLifecycleResult.NotOrphaned,
+            repository.deleteOrphan(feedback.feedbackId, SOURCE_ID, SOURCE_URL),
+        )
+        assertEquals(
+            HomeFeedbackLifecycleResult.StaleRecord,
+            repository.deleteOrphan(feedback.feedbackId, SOURCE_ID, "https://source.example/changed"),
+        )
+        assertEquals(1, repository.getAll().size)
+    }
+
+    @Test
+    fun clearAllRequiresConfirmationAndRemainsAvailableDuringIncognito() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+        repository.setHidden(SOURCE_ID, SOURCE_URL, true, 100)
+        policy.incognitoPackages += PACKAGE_NAME
+
+        assertEquals(
+            HomeFeedbackLifecycleResult.ConfirmationRequired,
+            repository.clearAll(confirmed = false),
+        )
+        assertEquals(1, repository.getAll().size)
+
+        assertEquals(
+            HomeFeedbackLifecycleResult.Cleared(1),
+            repository.clearAll(confirmed = true),
+        )
+        assertTrue(repository.getAll().isEmpty())
+        assertEquals(HomeFeedbackLifecycleResult.NoChange, repository.clearAll(confirmed = true))
     }
 
     @Test
