@@ -1311,3 +1311,12 @@ The earlier audit statement that both Incognito keys were backed up was incorrec
 - Backup compatibility test verifies that global app-state Incognito stays excluded while the extension set remains backed up.
 
 These tests are added but their execution result must be reported separately from their existence. No SQL transaction exists yet to test coordinator retention through feedback commit/rollback; that integration test belongs with the future repository implementation.
+
+
+### 20.6 CI validation result
+
+- Build & Test run [#52089208967](https://github.com/beyonderbliss/yomira/actions/runs/52089208967) on commit `bf8f78a70700a23d19565ed6b18299dbb800ead9`: **success**.
+- Spotless: **passed**.
+- Unit tests: **passed**, including the new coordinator ordering, policy, restore, and backup compatibility tests.
+- SQLDelight migration verification: **passed**.
+- No feedback schema or migration was introduced. A future repository-level test must still prove that the coordinator remains held until a real SQL transaction commits or rolls back.
