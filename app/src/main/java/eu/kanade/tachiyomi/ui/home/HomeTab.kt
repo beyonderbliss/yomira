@@ -473,14 +473,14 @@ private fun HomeLoadingState() {
     }
 }
 
-@Inject
-@ViewModelKey
-@ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 /**
  * Home remains a presentation consumer. When the feedback persistence PR is integrated,
  * resolve shelf manga through GetManga and pass Manga.toHomeFeedbackTarget() to the repository.
  * Do not persist from History/Updates projection IDs or introduce a second feedback store.
  */
+@Inject
+@ViewModelKey
+@ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class HomeViewModel(
     private val getNextChapters: GetNextChapters,
     private val getManga: GetManga,
