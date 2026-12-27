@@ -66,6 +66,12 @@ class UpdatesRepositoryImpl(
         return getUpdatesByReadStatus(read = read, after = after, limit = limit).subscribeToList()
     }
 
+    override fun subscribeHomeUpdates(after: Instant, limit: Long): Flow<List<UpdatesWithRelations>> {
+        return database.updatesViewQueries
+            .getHomeUpdates(after, limit, ::mapUpdatesWithRelations)
+            .subscribeToList()
+    }
+
     private fun getUpdatesByReadStatus(read: Boolean, after: Instant, limit: Long): Query<UpdatesWithRelations> {
         return if (read) {
             database.updatesViewQueries.getReadUpdates(
