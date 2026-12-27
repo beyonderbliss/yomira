@@ -90,3 +90,33 @@ UPDATE home_feedback
 SET is_hidden = :hidden,
     updated_at_epoch_ms = :updatedAtEpochMs
 WHERE feedback_id = :feedbackId;
+
+
+getFeedbackById:
+SELECT
+    home_feedback.feedback_id AS feedbackId,
+    home_feedback.identity_namespace AS identityNamespace,
+    home_feedback.source_id AS sourceId,
+    home_feedback.remote_url AS remoteUrl,
+    home_feedback.preference_stance AS preferenceStance,
+    home_feedback.already_read AS alreadyRead,
+    home_feedback.is_hidden AS hidden,
+    home_feedback.created_at_epoch_ms AS createdAtEpochMs,
+    home_feedback.updated_at_epoch_ms AS updatedAtEpochMs,
+    home_feedback.rebound_at_epoch_ms AS reboundAtEpochMs,
+    manga.id AS attachedMangaId
+FROM home_feedback
+LEFT JOIN manga
+    ON manga.source_id = home_feedback.source_id
+    AND manga.remote_url = home_feedback.remote_url
+WHERE home_feedback.feedback_id = :feedbackId;
+
+getFeedbackCount:
+SELECT COUNT(*) FROM home_feedback;
+
+deleteFeedbackById:
+DELETE FROM home_feedback
+WHERE feedback_id = :feedbackId;
+
+deleteAllFeedback:
+DELETE FROM home_feedback;
