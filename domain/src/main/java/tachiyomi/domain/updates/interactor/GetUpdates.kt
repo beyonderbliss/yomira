@@ -39,4 +39,8 @@ class GetUpdates(
     fun subscribe(read: Boolean, after: Instant): Flow<List<UpdatesWithRelations>> {
         return repository.subscribeWithRead(read, after, limit = 500)
     }
+
+    fun subscribeHomeUpdates(after: Instant, limit: Long = 4): Flow<List<UpdatesWithRelations>> {
+        return repository.subscribeHomeUpdates(after, limit)
+    }
 }

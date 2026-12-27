@@ -1,10 +1,10 @@
 # Home Foundation — Repository Audit
 
-**Status:** Initial Home foundation merged into `main`; Android device smoke test pending  
+**Status:** Initial Home foundation merged into `main`; core Android device smoke test passed (user-reported, 2026-12-26)  
 **Implementation branch:** `feature/home-experience-foundation`  
 **Baseline commit:** `741e26ab327ca1b3e5462d1292a48ba2e00446b5` (`main` at audit start)  
 **Audit scope:** Existing Home shell, top-level navigation, library/history/update data paths, and boundaries for the first Home implementation.  
-**Evidence:** Baseline source inspection, post-merge GitHub state, and Run #18 CI results; no Android device/runtime test is claimed.
+**Evidence:** Baseline source inspection, post-merge GitHub state, Run #18 CI results, and the product owner's direct Android smoke-test report recorded in §11.
 
 ## 1. Executive finding
 
@@ -86,7 +86,7 @@ The initial Home slice should prove the screen architecture and data boundaries 
 
 ## 7. Not yet verified
 
-- Runtime behavior, recomposition cost, and navigation behavior on Android devices.
+- Recomposition cost and performance under sustained Home/background activity.
 - Build and test status for this branch.
 - Whether the Home plan's proposed section ordering is the final UX.
 - Exact reusable APIs and efficient query shapes for a Home-specific read model.
@@ -172,3 +172,91 @@ The initial Home foundation has been integrated into the public repository's `ma
 - The merge does not establish Android device/runtime correctness. Home/Continue Reading, History entry from More, and Back navigation still require a device smoke test using a privately signed build.
 
 The feature branch remains present after squash merge. Other active branches are not automatically rebased or reset by this merge; inspect their current heads and coordinate before reconciling any diverged work.
+
+
+## 11. Android device smoke test — 2026-12-26
+
+**Status:** `verified` for the behaviors explicitly exercised; user-reported device validation.
+
+Nyx installed the Yomira build and confirmed the following behavior on an Android device:
+
+- Home opens and displays normally.
+- History is available from More and opens successfully.
+- The Continue Reading section is visible when there is reading progress.
+- Selecting the Continue Reading item opens the reader at the last page previously accessed.
+
+The last point confirms that the Home action preserves the existing reader/progress path in the tested scenario; it is not a new progress-restoration implementation owned by Home.
+
+**Evidence boundary:**
+- This is a direct manual test report from the product owner, not an inference from CI.
+- The exact installed APK/source commit was not recorded in the report. Do not attribute this result to a specific commit or build artifact.
+- The test covers the listed happy paths only. It does not establish offline behavior, slow-network behavior, performance budgets, every navigation/back-stack edge case, or all device configurations.
+- GitHub Actions Run #18 remains separate source-validation evidence for the original Home PR source head; it is not the Android device test.
+
+## 12. Continue Reading visual enhancement — merged
+
+The Continue Reading cover enhancement was integrated into `main` through PR #3:
+
+- PR: [#3 — Home: enrich Continue Reading with manga cover](https://github.com/beyonderbliss/yomira/pull/3).
+- Squash merge commit: `f3c393c26d135ed3c8e11129a733536b22d1a1f7`.
+- Source head: `6d9740abc3b94719f237b49ba112f0aa78cd7633`.
+- GitHub Actions Run #26 completed successfully for that exact source head: `spotlessCheck`, `testDebugUnitTest`, and `verifySqlDelightMigration` passed.
+- The Continue Reading card reuses `MangaCover.Book`, Coil, and `Manga.asMangaCover()`; its existing `GetNextChapters` / `GetManga` read path and `ReaderActivity` action remain unchanged.
+- The earlier Android smoke test validates the existing resume behavior, not the newly added cover presentation. The cover presentation itself still needs device confirmation.
+
+No metadata provider, recommendation engine, Source Health dependency, VPN behavior, Home-owned prefetch, or new network request was introduced by this visual enhancement.
+
+## 13. Recently Read — feature branch
+
+A compact local-first Recently Read section is implemented on `feature/home-recently-read`:
+
+- Reuses the existing `HistoryWithRelations` model, mapper, and `historyView` data; no second history store or schema migration is introduced.
+- Adds a dedicated `recentlyRead` SQLDelight query with a five-row limit, selecting the latest read chapter per manga and ordering by `readAt` descending. The existing full History query and History screen behavior are unchanged.
+- Home displays at most four entries in a horizontal row and excludes the manga already shown in Continue Reading to avoid duplicating the same title.
+- Selecting a cover opens the existing manga detail route. The section is hidden when there are no eligible entries.
+- Adds the section label to base resources and Indonesian translation.
+
+## 14. Home feature-batch validation cadence
+
+Nyx's product decision for the current Home development phase is to validate related features as a coherent batch rather than requiring an APK build and Android device test after every small slice.
+
+- Continue implementing compatible local-first Home sections in the current feature branch/PR where practical.
+- Keep source review, contract checks, and CI validation proportionate to each change; a green CI run does not itself mean the feature batch is complete.
+- Defer the consolidated APK build and Android device/end-to-end test until the agreed Home feature batch is ready.
+- Before closing the batch, review the accumulated diff, run required CI checks, build through the private signed-build workflow, and perform one coherent Android smoke/regression pass.
+- This cadence does not waive CI or source review, and does not authorize merging any PR without Nyx's explicit approval.
+
+## 15. New in your library — PR #4 candidate
+
+A compact **New in your library** section is implemented on `feature/home-recently-read`:
+
+- Reuses the existing local `updatesView`, `UpdatesWithRelations` mapper, and repository/interactor path; it does not start an update scan or make network requests.
+- Adds a bounded SQLDelight query selecting one latest update entry per manga within the last 30 days. It chooses the latest fetched entry using `dateFetch`, with a deterministic chapter-ID tie-breaker when fetch timestamps match. The 30-day eligibility window uses the chapter's source-provided `dateUpload`; this is distinct from when Yomira detected/fetched the update.
+- The section includes both read and unread chapters. It represents recently published/recorded library updates, not an unread-only queue.
+- Home displays the manga cover, title, and chapter name; tapping a cover opens the existing manga detail route.
+- Manga already shown in Continue Reading or Recently Read is omitted from this section to reduce repetition. Because the SQL query is limited before this UI-level de-duplication, the rendered section can contain fewer than four entries.
+- The section stays hidden when there are no eligible locally recorded updates.
+- Adds base and Indonesian labels. The English label is **New in your library**; the Indonesian label is **Pembaruan di pustaka**.
+
+**Validation:** PR #4 head `26106079f4d934e1e0afae58fe0d8b8d0cf428f5` passed GitHub Actions Run #37 (`spotlessCheck`, `testDebugUnitTest`, and `verifySqlDelightMigration` all succeeded). This is source/CI validation, not Android runtime validation. APK build and device testing remain deferred until the Home feature batch is complete.
+
+## 16. PR #4 validation checkpoint — 2026-12-26
+
+- PR: [#4 — Home: add local-first reading context sections](https://github.com/beyonderbliss/yomira/pull/4).
+- Base: `main`; head branch: `feature/home-recently-read`.
+- Validated head: `26106079f4d934e1e0afae58fe0d8b8d0cf428f5`.
+- Run #37 completed successfully. Formatting, unit tests, and SQLDelight migration verification passed.
+- PR #4 remains open and unmerged. A green run does not authorize merging.
+- The current Home feature batch is not yet complete. The consolidated private APK build and Android smoke/regression test remain deferred until the batch is complete.
+
+## 17. Next Home development direction
+
+After PR #4 is reviewed and merged with Nyx's approval, move to the **personalization foundation**, not directly to a recommendation UI:
+
+1. Audit the existing local data that can safely inform personalization: library/favorites, categories, reading progress/history, bookmarks, and explicit user feedback if available.
+2. Separate explicit preference from weak behavioral inference. Reading a title is not proof of liking it; pausing or abandoning is not proof of disliking it.
+3. Respect the product privacy boundary: incognito activity must not contribute to personalization.
+4. Review the existing metadata and manga-identity plans before designing any profile or candidate model. A source-specific manga entry must not be silently treated as a globally unique work.
+5. Define a small, explainable, local-first profile and ranking contract before implementing Picked for You or Because You Read.
+
+Do not introduce a remote metadata provider, recommendation engine, Source Health runtime dependency, Trending/Hidden Gems, VPN automation, or Home-owned prefetch as part of this audit/design slice. Keep the reader and the existing local Home sections independent of recommendation availability.

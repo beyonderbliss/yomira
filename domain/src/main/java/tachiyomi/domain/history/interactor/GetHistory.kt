@@ -18,4 +18,8 @@ class GetHistory(
     fun subscribe(query: String): Flow<List<HistoryWithRelations>> {
         return repository.getHistory(query)
     }
+
+    fun subscribeRecentlyRead(): Flow<List<HistoryWithRelations>> {
+        return repository.getRecentlyRead()
+    }
 }
