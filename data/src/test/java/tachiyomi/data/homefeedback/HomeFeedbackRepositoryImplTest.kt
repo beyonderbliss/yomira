@@ -1,7 +1,10 @@
 package tachiyomi.data.homefeedback
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -120,6 +123,46 @@ class HomeFeedbackRepositoryImplTest {
     }
 
     @Test
+    fun mutationWaitsForSharedCoordinatorAndObservesIncognitoActivation() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+        val lockEntered = CompletableDeferred<Unit>()
+        val releaseLock = CompletableDeferred<Unit>()
+
+        val holder = async {
+            coordinator.withLock {
+                lockEntered.complete(Unit)
+                releaseLock.await()
+            }
+        }
+        lockEntered.await()
+
+        val write = async {
+            repository.setHidden(SOURCE_ID, SOURCE_URL, true, 100)
+        }
+        yield()
+        assertFalse(write.isCompleted)
+
+        policy.incognitoPackages += PACKAGE_NAME
+        releaseLock.complete(Unit)
+        holder.await()
+
+        assertEquals(HomeFeedbackWriteResult.IncognitoBlocked, write.await())
+        assertNull(repository.getBySourceEntry(SOURCE_ID, SOURCE_URL))
+    }
+
+    @Test
+    fun unresolvedSourceIdentityFailsClosed() = runBlocking {
+        insertManga(SOURCE_ID, SOURCE_URL)
+        policy.unresolvedSources += SOURCE_ID
+
+        assertEquals(
+            HomeFeedbackWriteResult.IncognitoBlocked,
+            repository.setHidden(SOURCE_ID, SOURCE_URL, true, 100),
+        )
+        assertNull(repository.getBySourceEntry(SOURCE_ID, SOURCE_URL))
+    }
+
+    @Test
     fun missingMangaEntryCannotCreateFeedback() = runBlocking {
         assertEquals(
             HomeFeedbackWriteResult.SourceEntryMissing,
@@ -195,9 +238,10 @@ class HomeFeedbackRepositoryImplTest {
 
     private class FakeIncognitoPolicy : HomeFeedbackIncognitoPolicy {
         val incognitoPackages = mutableSetOf<String>()
+        val unresolvedSources = mutableSetOf<Long>()
 
         override suspend fun resolve(sourceId: Long?): HomeFeedbackSourceIdentity {
-            return if (sourceId == null) {
+            return if (sourceId == null || sourceId in unresolvedSources) {
                 HomeFeedbackSourceIdentity.Unknown
             } else {
                 HomeFeedbackSourceIdentity.Extension(sourceId, "$PACKAGE_PREFIX$sourceId")
