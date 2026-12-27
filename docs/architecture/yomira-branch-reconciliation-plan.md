@@ -1,3 +1,17 @@
+# Current reconciliation status — 2026-12-27
+
+**Status:** The former branch plan below is a historical snapshot and is superseded by the completed reconciliation record in §8. It does not describe the current branch names, current branch relationship, or current authorization.
+
+**Current integration branch:** `reconcile/home-foundation-on-source-health`  
+**Source Health branch head before reconciliation:** `bd85aa4d5c03e81a51eb8c4949daf1df7bae8dd9`  
+**Main head reconciled:** `4358879ab8176b4ed45c610aabf7aebd0dcd1804`  
+**Merge commit:** `9d58d3ff70036d73239ef7421281ea598c0eb84f`  
+**PR #8 source head selectively integrated:** `ca99bb110bc943b7438fae33fc651f2f2a5705b3`
+
+The current work preserves the Source Health implementation and retains the branch's stronger integration workflow. It does not merge into `main`; final PR review/merge remains a separate action.
+
+---
+
 # Yomira Branch Reconciliation Plan
 
 **Status:** Audit complete; integration not started  
@@ -162,3 +176,50 @@ Evidence labels:
 - **Verified:** branch divergence, merge base, head SHAs, changed paths, application IDs, workflow trigger/artifact behavior, shared migration 22, and Source Health migration 23 as read from repository files.
 - **Not verified:** presence/validity of Actions signing secrets, successful build/test execution, actual migration behavior on an installed database, and backup/restore behavior.
 - **Proposed:** integration base and sequence; these are recommendations, not completed repository changes.
+
+
+## 8. Current reconciliation record — 2026-12-27
+
+### 8.1 Main ancestry reconciliation
+
+The current branch had been diverged from `main` by 102 commits ahead and 5 behind. The five missing commits were inspected individually:
+
+| Commit | Change | Reconciliation |
+|---|---|---|
+| `b7194d98e2a20ff67fc131cba4b5f2c58048f9ee` | Hybrid CI policy, integration workflow rename, YCP 1.3 | `build.yml` and YCP 1.3 were already identical. The branch's integration workflow was intentionally retained because it runs `check verifySqlDelightMigration`, a stronger validation command than main's `check`. |
+| `df8c49ab3c815f1d63177d9ed380f8a6b0600f38` | Manual debug APK workflow | Already present with the same file content. |
+| `e0efbfdb825657b656d79aaace3b3aa4249110f9` | ARM64 debug artifact workflow adjustment | Already present with the same file content. |
+| `f3c393c26d135ed3c8e11129a733536b22d1a1f7` | Continue Reading cover enhancement and smoke-test audit update | HomeTab and Home audit were already identical to main. |
+| `4358879ab8176b4ed45c610aabf7aebd0dcd1804` | Recently Read and New in your library local Home sections | All related Home, history/update repository, SQLDelight view, domain API, and Indonesian translation changes were already present. The branch's base translation file is a superset containing Source Health strings as well as the Home labels. |
+
+Because the file-level changes were already present, no source files were overwritten from main. A merge commit `9d58d3ff70036d73239ef7421281ea598c0eb84f` was created with the reconciled branch and main as its two parents. The existing Source Health tree was preserved.
+
+### 8.2 Selective PR #8 integration
+
+PR #8 was not merged wholesale. Its Incognito coordination implementation, feedback-only source policy, focused tests, and Home Personalization contract were selectively integrated:
+
+- One app-scoped `IncognitoWriteCoordinator` serializes the known global More switch, per-extension toggle, relaunch reset, and app-preference restore writes.
+- The feedback-only source policy distinguishes LocalSource, active extension identity, and Unknown. Unknown/unloaded non-local identities fail closed.
+- Source identity is resolved before entering the coordinator; preference evaluation occurs while holding it.
+- App preference restore is serialized as one operation. The Mihon backup representation is unchanged.
+- Ordering tests cover feedback-first and Incognito-first acquisition. Additional tests cover source policy, restore serialization, and backup-key compatibility.
+- Existing `GetIncognitoState`, Reader lifecycle, route navigation, Incognito banner, keyboard behavior, and backup wire format are not intentionally changed.
+
+The implementation does not yet include a feedback repository or feedback SQL transaction. Therefore the required future guarantee—holding the same coordinator through feedback SQL commit/rollback/cancellation—remains an implementation gate when persistence is added. The coordinator does not serialize extension installation/uninstallation or arbitrary future direct writes to public Preference properties.
+
+### 8.3 Home Personalization / Source Health alignment
+
+The restored `home-personalization-contract.md` is a proposed local-first contract, not an implemented recommendation engine or feedback store. The contract now explicitly states:
+
+- Source Health is operational evidence scoped to source, operation, and observed network context; it is not a taste, popularity, or manga-identity signal.
+- Current Home sections remain independent of Source Health. No recommendation runtime dependency, active probe, extension request, VPN action, or migration is introduced.
+- Future discovery may use only fresh, relevant Source Health evidence as optional availability context; missing/stale evidence remains unknown.
+- Incognito feedback writes use the separate coordinator/policy boundary. Source Health observation/evaluation does not acquire that coordinator or alter Incognito preferences.
+
+### 8.4 Migration 23 audit
+
+`data/src/main/sqldelight/tachiyomi/migrations/23.sqm` creates only `source_health_event` and its three indexes. It has no Incognito preference writes, no Home feedback table, and no foreign key to extension/source records. The matching `source_health_event.sq` defines the same columns and indexes plus event insert/query/retention operations. Migration numbering is sequential after `22.sqm`.
+
+### 8.5 Validation boundary
+
+The historical CI run cited in PR #8 validated its earlier source head `bf8f78a70700a23d19565ed6b18299dbb800ead9`; it is not proof for this combined branch. The integrated baseline must be validated on its own current head. No APK build or Android device test is claimed in this record.
