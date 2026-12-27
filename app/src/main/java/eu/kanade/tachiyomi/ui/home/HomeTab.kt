@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -427,8 +425,6 @@ private fun HomeShelfCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-        } else {
-            Spacer(modifier = Modifier.height(0.dp))
         }
     }
 }
@@ -480,6 +476,11 @@ private fun HomeLoadingState() {
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
+/**
+ * Home remains a presentation consumer. When the feedback persistence PR is integrated,
+ * resolve shelf manga through GetManga and pass Manga.toHomeFeedbackTarget() to the repository.
+ * Do not persist from History/Updates projection IDs or introduce a second feedback store.
+ */
 class HomeViewModel(
     private val getNextChapters: GetNextChapters,
     private val getManga: GetManga,
