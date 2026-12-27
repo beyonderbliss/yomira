@@ -9,6 +9,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -184,6 +185,32 @@ class HomeFeedbackRepositoryImplTest {
         assertNull(feedback?.attachedMangaId)
         assertEquals(true, feedback?.hidden)
         assertEquals(1, repository.getAll().size)
+    }
+
+    @Test
+    fun sqliteTransactionRollsBackFeedbackInsertAfterFailure() {
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                database.transaction {
+                    database.home_feedbackQueries.insertFeedback(
+                        feedbackId = "rollback-record",
+                        identityNamespace = "mihon-source-entry/v1",
+                        sourceId = SOURCE_ID,
+                        remoteUrl = SOURCE_URL,
+                        preferenceStance = "more_like_this",
+                        alreadyRead = false,
+                        hidden = false,
+                        createdAtEpochMs = 100,
+                        updatedAtEpochMs = 100,
+                    )
+                    error("force transaction rollback")
+                }
+            }
+        }
+
+        runBlocking {
+            assertTrue(repository.getAll().isEmpty())
+        }
     }
 
     @Test
