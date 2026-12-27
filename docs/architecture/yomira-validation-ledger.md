@@ -74,3 +74,19 @@ Android smoke test
 ```
 
 This sequence is conditional. Documentation-only work uses proportionate review and does not need an application build. The full integration check is run at meaningful integration points, not after every commit.
+
+
+## Reconciled Home + Source Health + Incognito baseline
+
+| Item | Result |
+|---|---|
+| Pull request | [#10 — Reconcile Source Health, Home Personalization, and Incognito foundation](https://github.com/beyonderbliss/yomira/pull/10) |
+| Validated head | `c9bf6633229981df568eb6195d4fb52ab43e85ee` |
+| Build & Test run | [#52095440746](https://github.com/beyonderbliss/yomira/actions/runs/52095440746) |
+| Workflow conclusion | **PASS** |
+| `spotlessCheck` | PASS |
+| `testDebugUnitTest` | PASS |
+| `verifySqlDelightMigration` | PASS |
+| APK build / device test | Not required for this source-validation stage; not performed |
+
+The run completed successfully on the exact PR #10 head. This validates formatting, debug unit tests, and SQLDelight migration verification for this combined baseline. It does not validate a privately signed APK or Android device behavior. A later source commit requires fresh validation under the rule above.
