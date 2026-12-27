@@ -15,6 +15,7 @@ import tachiyomi.domain.homefeedback.model.HomeFeedbackSourceKind
 import tachiyomi.domain.homefeedback.model.HomeFeedbackWriteResult
 import tachiyomi.domain.homefeedback.repository.HomeFeedbackRepository
 import tachiyomi.domain.source.service.HomeFeedbackIncognitoPolicy
+import tachiyomi.domain.source.service.HomeFeedbackSourceIdentity
 import tachiyomi.domain.source.service.IncognitoWriteCoordinator
 import java.util.UUID
 
