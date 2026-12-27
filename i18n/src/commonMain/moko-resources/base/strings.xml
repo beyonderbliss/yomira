@@ -19,7 +19,10 @@
     <string name="delete_downloaded">Delete downloaded</string>
     <string name="history">History</string>
     <string name="home">Home</string>
-    <string name="home_subtitle">Your personal manga space</string>
+    <string name="home_subtitle">A little corner for the stories you love.</string>
+    <string name="home_picked_for_you">Picked for you</string>
+    <string name="home_personal_pick_empty_title">Your next favorite is still taking shape.</string>
+    <string name="home_personal_pick_empty_body">Your personal manga pick will appear here when recommendations are ready.</string>
     <string name="home_continue_reading">Continue reading</string>
     <string name="home_recently_read">Recently read</string>
     <string name="home_reading_updates">New in your library</string>
@@ -27,6 +30,7 @@
     <string name="home_continue">Continue</string>
     <string name="home_no_reading">Your reading progress will appear here after you start reading.</string>
     <string name="home_loading_error">Could not load your reading progress.</string>
+    <string name="home_refresh_error">Could not refresh your reading progress. Showing the last available entry.</string>
     <string name="scanlator">Scanlator</string>
 
     <!-- Screen titles -->
