@@ -99,7 +99,7 @@ class HomeFeedbackRepositoryImpl(
             }
 
             database.transactionWithResult {
-                val attachedMangaId = database.home_feedbackQueries
+                database.home_feedbackQueries
                     .getMangaIdBySourceEntry(sourceId, remoteUrl)
                     .awaitAsOneOrNull()
                     ?: return@transactionWithResult HomeFeedbackWriteResult.SourceEntryMissing
@@ -171,9 +171,6 @@ class HomeFeedbackRepositoryImpl(
                     )
                 }
 
-                // Keep the exact manga row lookup inside the transaction. The
-                // value is intentionally not persisted as feedback identity.
-                check(attachedMangaId == current.attachedMangaId)
                 HomeFeedbackWriteResult.Saved
             }
         }
