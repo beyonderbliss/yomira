@@ -134,6 +134,21 @@ class ExtensionManager(
             ?.pkgName
     }
 
+    /**
+     * Runs [block] while holding the same lifecycle mutex used by extension load, unload, and
+     * remapping. Multiple packages claiming one source ID are treated as ambiguous.
+     */
+    suspend fun <T> withExtensionPackageForSource(sourceId: Long, block: suspend (String?) -> T): T {
+        initialized.await()
+        return loadMutex.withLock {
+            val packages = loadedExtensionMapFlow.value.values
+                .filter { extension -> extension.sources.any { it.id == sourceId } }
+                .map(Extension.Loaded::pkgName)
+                .distinct()
+            block(packages.singleOrNull())
+        }
+    }
+
     fun getExtensionPackageAsFlow(sourceId: Long): Flow<String?> {
         return loadedExtensionsFlow.map { extensions ->
             extensions.find { extension ->
