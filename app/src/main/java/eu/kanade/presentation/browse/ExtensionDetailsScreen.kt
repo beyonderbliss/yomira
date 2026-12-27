@@ -60,6 +60,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Eyeglasses2
 import mihon.icons.materialsymbols.rounded.Settings
 import tachiyomi.domain.source.health.SourceHealthAssessment
+import tachiyomi.domain.source.health.SourceHealthConfidence
 import tachiyomi.domain.source.health.SourceHealthStatus
 import tachiyomi.domain.source.health.SourceOperation
 import tachiyomi.domain.source.model.legacyLang
@@ -442,9 +443,9 @@ private fun SourceSwitchPreference(
         SourceHealthStatus.UNKNOWN to stringResource(MR.strings.source_health_status_unknown),
     )
     val confidenceLabels = mapOf(
-        tachiyomi.domain.source.health.SourceHealthConfidence.LOW to stringResource(MR.strings.source_health_confidence_low),
-        tachiyomi.domain.source.health.SourceHealthConfidence.MEDIUM to stringResource(MR.strings.source_health_confidence_medium),
-        tachiyomi.domain.source.health.SourceHealthConfidence.HIGH to stringResource(MR.strings.source_health_confidence_high),
+        SourceHealthConfidence.LOW to stringResource(MR.strings.source_health_confidence_low),
+        SourceHealthConfidence.MEDIUM to stringResource(MR.strings.source_health_confidence_medium),
+        SourceHealthConfidence.HIGH to stringResource(MR.strings.source_health_confidence_high),
     )
     val recommendationLabels = mapOf(
         "healthy" to stringResource(MR.strings.source_health_recommendation_healthy),
@@ -491,7 +492,10 @@ private fun SourceSwitchPreference(
                 assessment.status == SourceHealthStatus.HEALTHY -> "healthy"
                 else -> "unknown"
             }
-            "$operation: ${statusLabels.getValue(assessment.status)} (${confidenceLabels.getValue(assessment.confidence)}) · $context\n${recommendationLabels.getValue(recommendationKey)}"
+            val statusLabel = statusLabels.getValue(assessment.status)
+            val confidenceLabel = confidenceLabels.getValue(assessment.confidence)
+            val recommendationLabel = recommendationLabels.getValue(recommendationKey)
+            "$operation: $statusLabel ($confidenceLabel) · $context\n$recommendationLabel"
         }.ifEmpty {
             noObservations
         }
