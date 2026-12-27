@@ -186,7 +186,7 @@ fun HomeTab() {
                             ) {
                                 items(
                                     items = readingUpdates,
-                                    key = { it.mangaId },
+                                    key = { it.chapterId },
                                 ) { item ->
                                     HomeShelfCard(
                                         title = item.mangaTitle,
