@@ -236,3 +236,19 @@ The historical CI run cited in PR #8 validated its earlier source head `bf8f78a7
 - `verifySqlDelightMigration`: passed
 
 This is exact-commit evidence for the combined source baseline. It does not constitute APK build or Android device validation. The validation ledger is updated accordingly. No merge into `main` is performed by this reconciliation.
+
+
+### 8.7 Final review corrections — 2026-12-27
+
+The final PR review found two issues and corrected them on the reconciliation branch:
+
+1. The branch had accidentally added a second signed development-build workflow and signing-secret instructions to the public source repository. Both `.github/workflows/yomira-development.yml` and `docs/YOMIRA_DEVELOPMENT.md` have been removed. The existing private `beyonderbliss/yomira-build` controller remains the sole place for signing secrets and private APK artifacts.
+2. Extension Details previously loaded the latest 1,000 Source Health events globally and filtered to the selected extension afterward. A busy unrelated source could therefore crowd out all observations for a quieter extension. The repository now supports source-scoped retrieval, SQL filters by source IDs before applying the limit, and Extension Details uses that path. A repository test covers an older requested-source event being returned despite a newer unrelated event.
+
+### 8.8 Application identity migration note
+
+The combined branch changes the production application ID from `app.mihon` to `app.yomira`; the debug variant is `app.yomira.dev`. Android treats these as a different application identity. An APK using the new ID cannot update the old `app.mihon` install in place, and Android does not transfer app-private data automatically. Preserve the old installation until a library backup is verified and restored into the new identity. The private development signing key preserves in-place updates only among builds using the same `app.yomira.dev` ID and certificate. This transition needs Nyx's explicit acceptance before merge/rollout.
+
+### 8.9 Validation status after final-review corrections
+
+The earlier Build & Test PASS on `c9bf663` remains valid for that exact earlier head only. The source-scoped retrieval correction changes Kotlin and SQLDelight query code, so a new Build & Test run must pass on the latest PR head before this review can be closed. No APK build, private signing, or Android device test has been performed.
