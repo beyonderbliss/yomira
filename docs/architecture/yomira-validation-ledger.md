@@ -204,3 +204,11 @@ No APK build or Android device test was performed; the consolidated Home batch v
 ### Validation boundary
 
 The source review and focused corrections are complete, but the branch has not yet passed a fresh Build & Test run after these edits and after PR #11 was merged. Treat formatting, compilation, unit tests, and SQLDelight migration verification as pending until the reconciled PR head reports success. APK generation and Android runtime behavior remain unverified until the agreed consolidated device-test stage.
+
+
+### Follow-up validation correction — PR #12
+
+- Build & Test run [#101](https://github.com/beyonderbliss/yomira/actions/runs/52114742901) reached `spotlessCheck` and failed only because the `kotlin.time.Clock` import in `HomeTab.kt` was out of the repository's required import order. Unit tests and SQLDelight migration verification were skipped; this run provides no validation evidence for those tasks.
+- Corrected the import order in the next source commit.
+- The same review pass aligned the Continue Reading refresh behavior with the Home stale-while-revalidate acceptance criterion: refresh no longer clears the previously displayed item; stale content remains visible while refreshing, and a localized message is shown if refresh fails while a previous item is available.
+- The next Build & Test run on the updated PR head is the validation authority. APK build and Android runtime behavior remain pending for the consolidated Home batch.

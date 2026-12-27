@@ -16,6 +16,7 @@
     <string name="home_recently_read">Baru dibaca</string>
     <string name="home_reading_updates">Pembaruan di pustaka</string>
     <string name="home_see_all">Lihat semua</string>
+    <string name="home_refresh_error">Gagal memperbarui progres membaca. Menampilkan entri terakhir yang tersedia.</string>
     <string name="label_recent_updates">Pembaruan</string>
     <string name="label_backup">Pencadangan dan pemulihan</string>
     <string name="action_settings">Pengaturan</string>

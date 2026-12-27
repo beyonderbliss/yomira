@@ -52,7 +52,6 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
-import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +79,7 @@ import tachiyomi.domain.updates.model.UpdatesWithRelations
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import kotlin.time.Clock
 
 @Composable
 fun HomeTab() {
@@ -122,10 +122,6 @@ fun HomeTab() {
                         title = stringResource(MR.strings.home_continue_reading),
                     ) {
                         when {
-                            state.isLoading -> HomeLoadingState()
-                            state.hasError -> HomeMessageCard(
-                                message = stringResource(MR.strings.home_loading_error),
-                            )
                             state.readingItem != null -> {
                                 val item = requireNotNull(state.readingItem)
                                 ContinueReadingCard(
@@ -140,7 +136,16 @@ fun HomeTab() {
                                         )
                                     },
                                 )
+                                if (state.hasError) {
+                                    HomeMessageCard(
+                                        message = stringResource(MR.strings.home_refresh_error),
+                                    )
+                                }
                             }
+                            state.isLoading -> HomeLoadingState()
+                            state.hasError -> HomeMessageCard(
+                                message = stringResource(MR.strings.home_loading_error),
+                            )
                             else -> HomeMessageCard(
                                 message = stringResource(MR.strings.home_no_reading),
                             )
@@ -515,7 +520,7 @@ class HomeViewModel(
     fun refresh() {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
-            _state.update { it.copy(isLoading = true, hasError = false, readingItem = null) }
+            _state.update { it.copy(isLoading = true, hasError = false) }
             try {
                 val chapter = getNextChapters.await(onlyUnread = false).firstOrNull()
                 val manga = chapter?.let { getManga.await(it.mangaId) }
