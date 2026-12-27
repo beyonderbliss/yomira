@@ -30,3 +30,20 @@ sealed interface HomeFeedbackWriteResult {
     data object IncognitoBlocked : HomeFeedbackWriteResult
     data object SourceEntryMissing : HomeFeedbackWriteResult
 }
+
+
+/**
+ * Results for explicit Home feedback data-management actions.
+ *
+ * These actions do not create preference evidence. They are serialized with
+ * feedback writes, but remain available while Incognito is active.
+ */
+sealed interface HomeFeedbackLifecycleResult {
+    data object Deleted : HomeFeedbackLifecycleResult
+    data class Cleared(val recordCount: Long) : HomeFeedbackLifecycleResult
+    data object NoChange : HomeFeedbackLifecycleResult
+    data object NotFound : HomeFeedbackLifecycleResult
+    data object StaleRecord : HomeFeedbackLifecycleResult
+    data object NotOrphaned : HomeFeedbackLifecycleResult
+    data object ConfirmationRequired : HomeFeedbackLifecycleResult
+}
