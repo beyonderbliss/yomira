@@ -3,6 +3,7 @@ package tachiyomi.domain.homefeedback.repository
 import tachiyomi.domain.homefeedback.model.HomeFeedback
 import tachiyomi.domain.homefeedback.model.HomeFeedbackPreference
 import tachiyomi.domain.homefeedback.model.HomeFeedbackWriteResult
+import tachiyomi.domain.homefeedback.model.HomeFeedbackLifecycleResult
 
 /**
  * Local-only, source-entry-scoped feedback storage.
@@ -36,4 +37,14 @@ interface HomeFeedbackRepository {
         hidden: Boolean,
         nowEpochMs: Long,
     ): HomeFeedbackWriteResult
+
+    /** Deletes one record only when its exact source-entry pair is currently orphaned. */
+    suspend fun deleteOrphan(
+        feedbackId: String,
+        expectedSourceId: Long,
+        expectedRemoteUrl: String,
+    ): HomeFeedbackLifecycleResult
+
+    /** Must be called only after the user has explicitly confirmed the destructive action. */
+    suspend fun clearAll(confirmed: Boolean): HomeFeedbackLifecycleResult
 }
