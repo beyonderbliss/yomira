@@ -9,6 +9,8 @@ enum class HomeFeedbackPreference {
 data class HomeFeedback(
     val feedbackId: String,
     val identityNamespace: String,
+    /** Captured extension package for Incognito policy; null for LocalSource. */
+    val sourcePackageName: String?,
     val sourceId: Long,
     val remoteUrl: String,
     val preference: HomeFeedbackPreference,
@@ -40,6 +42,10 @@ sealed interface HomeFeedbackWriteResult {
  */
 sealed interface HomeFeedbackLifecycleResult {
     data object Deleted : HomeFeedbackLifecycleResult
+    data object Rebound : HomeFeedbackLifecycleResult
+    data object TargetMissing : HomeFeedbackLifecycleResult
+    data object TargetAlreadyBound : HomeFeedbackLifecycleResult
+    data object IncognitoBlocked : HomeFeedbackLifecycleResult
     data class Cleared(val recordCount: Long) : HomeFeedbackLifecycleResult
     data object NoChange : HomeFeedbackLifecycleResult
     data object NotFound : HomeFeedbackLifecycleResult
