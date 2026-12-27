@@ -108,8 +108,7 @@ class ExtensionDetailsViewModel(
         extension: Extension.Loaded,
     ): Flow<Map<Long, List<SourceHealthAssessment>>> = flow {
         val sourceIds = extension.sources.map { it.id }.toSet()
-        val assessments = sourceHealthEvaluator.assess()
-            .filter { it.sourceId in sourceIds }
+        val assessments = sourceHealthEvaluator.assessForSources(sourceIds)
             .groupBy { it.sourceId }
         emit(assessments)
     }.catch { throwable ->
