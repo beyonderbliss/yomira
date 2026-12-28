@@ -136,9 +136,12 @@ fun HomeTab() {
                         HomeMessageCard(
                             message = stringResource(
                                 when (notice) {
-                                    HomeViewModel.FeedbackNotice.IncognitoBlocked -> MR.strings.home_feedback_incognito_blocked
-                                    HomeViewModel.FeedbackNotice.EntryMissing -> MR.strings.home_feedback_entry_missing
-                                    HomeViewModel.FeedbackNotice.Failed -> MR.strings.home_feedback_save_failed
+                                    HomeViewModel.FeedbackNotice.IncognitoBlocked ->
+                                        MR.strings.home_feedback_incognito_blocked
+                                    HomeViewModel.FeedbackNotice.EntryMissing ->
+                                        MR.strings.home_feedback_entry_missing
+                                    HomeViewModel.FeedbackNotice.Failed ->
+                                        MR.strings.home_feedback_save_failed
                                 },
                             ),
                         )
