@@ -31,6 +31,16 @@
     <string name="home_no_reading">Your reading progress will appear here after you start reading.</string>
     <string name="home_loading_error">Could not load your reading progress.</string>
     <string name="home_refresh_error">Could not refresh your reading progress. Showing the last available entry.</string>
+    <string name="home_feedback_more_like_this">More like this</string>
+    <string name="home_feedback_not_interested">Not interested</string>
+    <string name="home_feedback_already_read">Already read</string>
+    <string name="home_feedback_mark_unread">Mark as unread</string>
+    <string name="home_feedback_hide">Hide from Home</string>
+    <string name="home_feedback_show">Show on Home</string>
+    <string name="home_feedback_hidden_section">Hidden from Home</string>
+    <string name="home_feedback_incognito_blocked">Feedback is not saved while Incognito is active.</string>
+    <string name="home_feedback_entry_missing">This manga entry is no longer available. Feedback was not saved.</string>
+    <string name="home_feedback_save_failed">Could not save feedback. Please try again.</string>
     <string name="scanlator">Scanlator</string>
 
     <!-- Screen titles -->
