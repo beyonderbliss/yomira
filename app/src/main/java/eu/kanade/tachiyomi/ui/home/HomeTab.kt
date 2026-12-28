@@ -20,10 +20,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -537,31 +537,74 @@ private fun HomeFeedbackMenu(
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
-                text = { Text((if (feedback?.preference == HomeFeedbackPreference.MORE_LIKE_THIS) "✓ " else "") + stringResource(MR.strings.home_feedback_more_like_this)) },
+                text = {
+                    Text(
+                        (if (feedback?.preference == HomeFeedbackPreference.MORE_LIKE_THIS) "✓ " else "") +
+                            stringResource(MR.strings.home_feedback_more_like_this),
+                    )
+                },
                 onClick = {
                     expanded = false
-                    onPreference(if (feedback?.preference == HomeFeedbackPreference.MORE_LIKE_THIS) HomeFeedbackPreference.NEUTRAL else HomeFeedbackPreference.MORE_LIKE_THIS)
+                    onPreference(
+                        if (feedback?.preference == HomeFeedbackPreference.MORE_LIKE_THIS) {
+                            HomeFeedbackPreference.NEUTRAL
+                        } else {
+                            HomeFeedbackPreference.MORE_LIKE_THIS
+                        },
+                    )
                 },
             )
             DropdownMenuItem(
-                text = { Text((if (feedback?.preference == HomeFeedbackPreference.NOT_INTERESTED) "✓ " else "") + stringResource(MR.strings.home_feedback_not_interested)) },
+                text = {
+                    Text(
+                        (if (feedback?.preference == HomeFeedbackPreference.NOT_INTERESTED) "✓ " else "") +
+                            stringResource(MR.strings.home_feedback_not_interested),
+                    )
+                },
                 onClick = {
                     expanded = false
-                    onPreference(if (feedback?.preference == HomeFeedbackPreference.NOT_INTERESTED) HomeFeedbackPreference.NEUTRAL else HomeFeedbackPreference.NOT_INTERESTED)
+                    onPreference(
+                        if (feedback?.preference == HomeFeedbackPreference.NOT_INTERESTED) {
+                            HomeFeedbackPreference.NEUTRAL
+                        } else {
+                            HomeFeedbackPreference.NOT_INTERESTED
+                        },
+                    )
                 },
             )
             DropdownMenuItem(
-                text = { Text(stringResource(if (feedback?.alreadyRead == true) MR.strings.home_feedback_mark_unread else MR.strings.home_feedback_already_read)) },
+                text = {
+                    Text(
+                        stringResource(
+                            if (feedback?.alreadyRead == true) {
+                                MR.strings.home_feedback_mark_unread
+                            } else {
+                                MR.strings.home_feedback_already_read
+                            },
+                        ),
+                    )
+                },
                 onClick = { expanded = false; onAlreadyRead() },
             )
             DropdownMenuItem(
-                text = { Text(stringResource(if (feedback?.hidden == true) MR.strings.home_feedback_show else MR.strings.home_feedback_hide)) },
+                text = {
+                    Text(
+                        stringResource(
+                            if (feedback?.hidden == true) {
+                                MR.strings.home_feedback_show
+                            } else {
+                                MR.strings.home_feedback_hide
+                            },
+                        ),
+                    )
+                },
                 onClick = { expanded = false; onHidden() },
             )
         }
     }
 }
 
+@Composable
 private fun HomeMessageCard(message: String) {
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -647,23 +690,41 @@ class HomeViewModel(
 
     fun setPreference(mangaId: Long, preference: HomeFeedbackPreference) {
         updateFeedback(mangaId) { target ->
-            homeFeedbackRepository.setPreference(target.sourceId, target.remoteUrl, preference, Clock.System.now().toEpochMilliseconds())
+            homeFeedbackRepository.setPreference(
+                target.sourceId,
+                target.remoteUrl,
+                preference,
+                Clock.System.now().toEpochMilliseconds(),
+            )
         }
     }
 
     fun setAlreadyRead(mangaId: Long, alreadyRead: Boolean) {
         updateFeedback(mangaId) { target ->
-            homeFeedbackRepository.setAlreadyRead(target.sourceId, target.remoteUrl, alreadyRead, Clock.System.now().toEpochMilliseconds())
+            homeFeedbackRepository.setAlreadyRead(
+                target.sourceId,
+                target.remoteUrl,
+                alreadyRead,
+                Clock.System.now().toEpochMilliseconds(),
+            )
         }
     }
 
     fun setHidden(mangaId: Long, hidden: Boolean) {
         updateFeedback(mangaId) { target ->
-            homeFeedbackRepository.setHidden(target.sourceId, target.remoteUrl, hidden, Clock.System.now().toEpochMilliseconds())
+            homeFeedbackRepository.setHidden(
+                target.sourceId,
+                target.remoteUrl,
+                hidden,
+                Clock.System.now().toEpochMilliseconds(),
+            )
         }
     }
 
-    private fun updateFeedback(mangaId: Long, write: suspend (HomeFeedbackTarget) -> HomeFeedbackWriteResult) {
+    private fun updateFeedback(
+        mangaId: Long,
+        write: suspend (HomeFeedbackTarget) -> HomeFeedbackWriteResult,
+    ) {
         viewModelScope.launch {
             try {
                 val manga = getManga.await(mangaId)
@@ -672,8 +733,9 @@ class HomeViewModel(
                     return@launch
                 }
                 when (write(manga.toHomeFeedbackTarget())) {
-                    HomeFeedbackWriteResult.Saved, HomeFeedbackWriteResult.NoChange ->
-                        _state.update { it.copy(feedbackNotice = null) }
+                    HomeFeedbackWriteResult.Saved,
+                    HomeFeedbackWriteResult.NoChange,
+                    -> _state.update { it.copy(feedbackNotice = null) }
                     HomeFeedbackWriteResult.IncognitoBlocked ->
                         _state.update { it.copy(feedbackNotice = FeedbackNotice.IncognitoBlocked) }
                     HomeFeedbackWriteResult.SourceEntryMissing ->
@@ -712,6 +774,7 @@ class HomeViewModel(
     }
 
     fun refresh() {
+        viewModelScope.launch { refreshFeedback() }
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             _state.update { it.copy(isLoading = true, hasError = false) }
