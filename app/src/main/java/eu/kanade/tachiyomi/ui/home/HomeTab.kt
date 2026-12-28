@@ -24,7 +24,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -155,7 +154,6 @@ fun HomeTab() {
                     if (recentlyRead.isNotEmpty()) {
                         HomeSection(
                             title = stringResource(MR.strings.home_recently_read),
-                            onSeeAll = { resultBus.sendResult(result = TabEvent.History) },
                         ) {
                             LazyRow(
                                 contentPadding = PaddingValues(end = 8.dp),
@@ -183,7 +181,6 @@ fun HomeTab() {
                     if (readingUpdates.isNotEmpty()) {
                         HomeSection(
                             title = stringResource(MR.strings.home_reading_updates),
-                            onSeeAll = { resultBus.sendResult(result = TabEvent.Updates) },
                         ) {
                             LazyRow(
                                 contentPadding = PaddingValues(end = 8.dp),
@@ -273,13 +270,13 @@ private fun HomePersonalPickPlaceholder() {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
+                    .padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 54.dp, height = 72.dp)
+                        .size(width = 116.dp, height = 164.dp)
                         .padding(1.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -291,7 +288,7 @@ private fun HomePersonalPickPlaceholder() {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = "✦",
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MaterialTheme.typography.displaySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                         }
@@ -320,32 +317,14 @@ private fun HomePersonalPickPlaceholder() {
 @Composable
 private fun HomeSection(
     title: String,
-    onSeeAll: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (onSeeAll != null) {
-                TextButton(
-                    onClick = onSeeAll,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                ) {
-                    Text(
-                        text = stringResource(MR.strings.home_see_all),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
         content()
     }
 }
