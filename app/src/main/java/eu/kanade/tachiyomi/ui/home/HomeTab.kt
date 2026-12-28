@@ -41,7 +41,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import androidx.navigation3.runtime.result.LocalResultEventBus
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -84,7 +83,6 @@ import kotlin.time.Clock
 fun HomeTab() {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
-    val resultBus = LocalResultEventBus.current
     val viewModel = metroViewModel<HomeViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val recentlyRead = state.recentlyRead
