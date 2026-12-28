@@ -145,11 +145,12 @@ fun HomeTab() {
                     // Deliberately honest until a real recommendation provider is integrated.
                     HomePersonalPickPlaceholder()
 
-                    HomeSection(
-                        title = stringResource(MR.strings.home_continue_reading),
-                    ) {
+                    if (visibleReadingItem != null || state.isLoading || state.hasError) {
+                        HomeSection(
+                            title = stringResource(MR.strings.home_continue_reading),
+                        ) {
                         when {
-                            state.readingItem != null -> {
+                            visibleReadingItem != null -> {
                                 val item = requireNotNull(visibleReadingItem)
                                 ContinueReadingCard(
                                     item = item,
@@ -173,7 +174,6 @@ fun HomeTab() {
                                     )
                                 }
                             }
-                            state.readingItem != null -> Unit
                             state.isLoading -> HomeLoadingState()
                             state.hasError -> HomeMessageCard(
                                 message = stringResource(MR.strings.home_loading_error),
@@ -182,6 +182,8 @@ fun HomeTab() {
                                 message = stringResource(MR.strings.home_no_reading),
                             )
                         }
+                    }
+
                     }
 
                     if (recentlyRead.isNotEmpty()) {
@@ -241,6 +243,35 @@ fun HomeTab() {
                                                 data = item.coverData,
                                                 contentDescription = item.mangaTitle,
                                                 onClick = { navigator.push(MangaRoute(item.mangaId)) },
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.hiddenFeedback.isNotEmpty()) {
+                        HomeSection(title = stringResource(MR.strings.home_feedback_hidden_section)) {
+                            LazyRow(
+                                contentPadding = PaddingValues(end = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                items(
+                                    items = state.hiddenFeedback,
+                                    key = { it.manga.id },
+                                ) { item ->
+                                    HomeShelfCard(
+                                        title = item.manga.title,
+                                        feedback = item.feedback,
+                                        onPreference = { viewModel.setPreference(item.manga.id, it) },
+                                        onAlreadyRead = { viewModel.setAlreadyRead(item.manga.id, !item.feedback.alreadyRead) },
+                                        onHidden = { viewModel.setHidden(item.manga.id, false) },
+                                        cover = {
+                                            MangaCover.Book(
+                                                data = item.manga.asMangaCover(),
+                                                contentDescription = item.manga.title,
+                                                onClick = { navigator.push(MangaRoute(item.manga.id)) },
                                             )
                                         },
                                     )
@@ -575,9 +606,8 @@ private fun HomeLoadingState() {
 }
 
 /**
- * Home remains a presentation consumer. When the feedback persistence PR is integrated,
- * resolve shelf manga through GetManga and pass Manga.toHomeFeedbackTarget() to the repository.
- * Do not persist from History/Updates projection IDs or introduce a second feedback store.
+ * Home shelf actions resolve projection IDs back to the current Manga row before writing.
+ * The repository remains the only feedback store and owns exact source-entry identity.
  */
 @Inject
 @ViewModelKey
@@ -661,10 +691,21 @@ class HomeViewModel(
 
     private suspend fun refreshFeedback() {
         try {
-            val attached = homeFeedbackRepository.getAll().mapNotNull { record ->
+            val records = homeFeedbackRepository.getAll()
+            val attached = records.mapNotNull { record ->
                 record.attachedMangaId?.let { it to record }
             }.toMap()
-            _state.update { it.copy(feedbackByMangaId = attached) }
+            val hidden = records.filter { it.hidden && it.attachedMangaId != null }.mapNotNull { record ->
+                try {
+                    getManga.await(requireNotNull(record.attachedMangaId))?.let { manga ->
+                        HiddenFeedbackItem(manga, record)
+                    }
+                } catch (exception: Exception) {
+                    logcat(LogPriority.ERROR, exception)
+                    null
+                }
+            }
+            _state.update { it.copy(feedbackByMangaId = attached, hiddenFeedback = hidden) }
         } catch (exception: Exception) {
             logcat(LogPriority.ERROR, exception)
         }
@@ -696,6 +737,11 @@ class HomeViewModel(
         val chapter: Chapter,
     )
 
+    data class HiddenFeedbackItem(
+        val manga: Manga,
+        val feedback: HomeFeedback,
+    )
+
     enum class FeedbackNotice {
         IncognitoBlocked,
         EntryMissing,
@@ -709,6 +755,7 @@ class HomeViewModel(
         val recentlyRead: List<HistoryWithRelations> = emptyList(),
         val readingUpdates: List<UpdatesWithRelations> = emptyList(),
         val feedbackByMangaId: Map<Long, HomeFeedback> = emptyMap(),
+        val hiddenFeedback: List<HiddenFeedbackItem> = emptyList(),
         val feedbackNotice: FeedbackNotice? = null,
     )
 }
