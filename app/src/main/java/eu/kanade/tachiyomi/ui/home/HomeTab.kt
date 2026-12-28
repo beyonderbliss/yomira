@@ -594,7 +594,10 @@ private fun HomeFeedbackMenu(
                         ),
                     )
                 },
-                onClick = { expanded = false; onAlreadyRead() },
+                onClick = {
+                    expanded = false
+                    onAlreadyRead()
+                },
             )
             DropdownMenuItem(
                 text = {
@@ -608,7 +611,10 @@ private fun HomeFeedbackMenu(
                         ),
                     )
                 },
-                onClick = { expanded = false; onHidden() },
+                onClick = {
+                    expanded = false
+                    onHidden()
+                },
             )
         }
     }
@@ -743,7 +749,8 @@ class HomeViewModel(
                 }
                 when (write(manga.toHomeFeedbackTarget())) {
                     HomeFeedbackWriteResult.Saved,
-                    HomeFeedbackWriteResult.NoChange -> _state.update { it.copy(feedbackNotice = null) }
+                    HomeFeedbackWriteResult.NoChange,
+                    -> _state.update { it.copy(feedbackNotice = null) }
                     HomeFeedbackWriteResult.IncognitoBlocked ->
                         _state.update { it.copy(feedbackNotice = FeedbackNotice.IncognitoBlocked) }
                     HomeFeedbackWriteResult.SourceEntryMissing ->
