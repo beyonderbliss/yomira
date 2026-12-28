@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +67,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import androidx.navigation3.runtime.result.LocalResultEventBus
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
@@ -95,6 +97,7 @@ import kotlin.time.Clock
 fun HomeTab() {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
+    val resultBus = LocalResultEventBus.current
     val viewModel = metroViewModel<HomeViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val visibleReadingItem = state.readingItem?.takeUnless {
@@ -197,6 +200,7 @@ fun HomeTab() {
                     if (recentlyRead.isNotEmpty()) {
                         HomeSection(
                             title = stringResource(MR.strings.home_recently_read),
+                            onSeeAll = { resultBus.sendResult(result = TabEvent.History) },
                         ) {
                             LazyRow(
                                 contentPadding = PaddingValues(end = 8.dp),
@@ -235,6 +239,7 @@ fun HomeTab() {
                     if (readingUpdates.isNotEmpty()) {
                         HomeSection(
                             title = stringResource(MR.strings.home_reading_updates),
+                            onSeeAll = { resultBus.sendResult(result = TabEvent.Updates) },
                         ) {
                             LazyRow(
                                 contentPadding = PaddingValues(end = 8.dp),
@@ -415,14 +420,32 @@ private fun HomePersonalPickPlaceholder() {
 @Composable
 private fun HomeSection(
     title: String,
+    onSeeAll: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (onSeeAll != null) {
+                TextButton(
+                    onClick = onSeeAll,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = stringResource(MR.strings.home_see_all),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
         content()
     }
 }
