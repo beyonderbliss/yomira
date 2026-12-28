@@ -147,7 +147,7 @@ fun HomeTab() {
                     // Deliberately honest until a real recommendation provider is integrated.
                     HomePersonalPickPlaceholder()
 
-                    if (visibleReadingItem != null || state.isLoading || state.hasError) {
+                    if (visibleReadingItem != null || state.readingItem == null || state.isLoading || state.hasError) {
                         HomeSection(
                             title = stringResource(MR.strings.home_continue_reading),
                         ) {
@@ -186,6 +186,9 @@ fun HomeTab() {
                                 state.isLoading -> HomeLoadingState()
                                 state.hasError -> HomeMessageCard(
                                     message = stringResource(MR.strings.home_loading_error),
+                                )
+                                else -> HomeMessageCard(
+                                    message = stringResource(MR.strings.home_no_reading),
                                 )
                             }
                         }
