@@ -20,6 +20,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,6 +32,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +77,10 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.history.model.HistoryWithRelations
+import tachiyomi.domain.homefeedback.model.HomeFeedback
+import tachiyomi.domain.homefeedback.model.HomeFeedbackPreference
+import tachiyomi.domain.homefeedback.model.HomeFeedbackWriteResult
+import tachiyomi.domain.homefeedback.repository.HomeFeedbackRepository
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
@@ -88,8 +98,12 @@ fun HomeTab() {
     val resultBus = LocalResultEventBus.current
     val viewModel = metroViewModel<HomeViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val visibleReadingItem = state.readingItem?.takeUnless {
+        state.feedbackByMangaId[it.manga.id]?.hidden == true
+    }
     val recentlyRead = state.recentlyRead
         .filterNot { it.mangaId == state.readingItem?.manga?.id }
+        .filterNot { state.feedbackByMangaId[it.mangaId]?.hidden == true }
         .take(4)
     val readingMangaIds = buildSet {
         state.readingItem?.manga?.id?.let(::add)
@@ -97,6 +111,7 @@ fun HomeTab() {
     }
     val readingUpdates = state.readingUpdates
         .filterNot { it.mangaId in readingMangaIds }
+        .filterNot { state.feedbackByMangaId[it.mangaId]?.hidden == true }
         .take(4)
 
     YomiraHomeTheme {
@@ -115,6 +130,18 @@ fun HomeTab() {
                 ) {
                     HomeIntroduction()
 
+                    state.feedbackNotice?.let { notice ->
+                        HomeMessageCard(
+                            message = stringResource(
+                                when (notice) {
+                                    HomeViewModel.FeedbackNotice.IncognitoBlocked -> MR.strings.home_feedback_incognito_blocked
+                                    HomeViewModel.FeedbackNotice.EntryMissing -> MR.strings.home_feedback_entry_missing
+                                    HomeViewModel.FeedbackNotice.Failed -> MR.strings.home_feedback_save_failed
+                                },
+                            ),
+                        )
+                    }
+
                     // Deliberately honest until a real recommendation provider is integrated.
                     HomePersonalPickPlaceholder()
 
@@ -123,7 +150,7 @@ fun HomeTab() {
                     ) {
                         when {
                             state.readingItem != null -> {
-                                val item = requireNotNull(state.readingItem)
+                                val item = requireNotNull(visibleReadingItem)
                                 ContinueReadingCard(
                                     item = item,
                                     onContinue = {
@@ -135,6 +162,10 @@ fun HomeTab() {
                                             ),
                                         )
                                     },
+                                    feedback = state.feedbackByMangaId[item.manga.id],
+                                    onPreference = { viewModel.setPreference(item.manga.id, it) },
+                                    onAlreadyRead = { viewModel.setAlreadyRead(item.manga.id, !(state.feedbackByMangaId[item.manga.id]?.alreadyRead ?: false)) },
+                                    onHidden = { viewModel.setHidden(item.manga.id, true) },
                                 )
                                 if (state.hasError) {
                                     HomeMessageCard(
@@ -142,6 +173,7 @@ fun HomeTab() {
                                     )
                                 }
                             }
+                            state.readingItem != null -> Unit
                             state.isLoading -> HomeLoadingState()
                             state.hasError -> HomeMessageCard(
                                 message = stringResource(MR.strings.home_loading_error),
@@ -167,6 +199,10 @@ fun HomeTab() {
                                 ) { item ->
                                     HomeShelfCard(
                                         title = item.title,
+                                        feedback = state.feedbackByMangaId[item.mangaId],
+                                        onPreference = { viewModel.setPreference(item.mangaId, it) },
+                                        onAlreadyRead = { viewModel.setAlreadyRead(item.mangaId, !(state.feedbackByMangaId[item.mangaId]?.alreadyRead ?: false)) },
+                                        onHidden = { viewModel.setHidden(item.mangaId, true) },
                                         cover = {
                                             MangaCover.Book(
                                                 data = item.coverData,
@@ -196,6 +232,10 @@ fun HomeTab() {
                                     HomeShelfCard(
                                         title = item.mangaTitle,
                                         subtitle = item.chapterName,
+                                        feedback = state.feedbackByMangaId[item.mangaId],
+                                        onPreference = { viewModel.setPreference(item.mangaId, it) },
+                                        onAlreadyRead = { viewModel.setAlreadyRead(item.mangaId, !(state.feedbackByMangaId[item.mangaId]?.alreadyRead ?: false)) },
+                                        onHidden = { viewModel.setHidden(item.mangaId, true) },
                                         cover = {
                                             MangaCover.Book(
                                                 data = item.coverData,
@@ -354,6 +394,10 @@ private fun HomeSection(
 private fun ContinueReadingCard(
     item: HomeViewModel.ReadingItem,
     onContinue: () -> Unit,
+    feedback: HomeFeedback?,
+    onPreference: (HomeFeedbackPreference) -> Unit,
+    onAlreadyRead: () -> Unit,
+    onHidden: () -> Unit,
 ) {
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -392,6 +436,12 @@ private fun ContinueReadingCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                HomeFeedbackMenu(
+                    feedback = feedback,
+                    onPreference = onPreference,
+                    onAlreadyRead = onAlreadyRead,
+                    onHidden = onHidden,
+                )
                 Button(
                     onClick = onContinue,
                     shape = RoundedCornerShape(14.dp),
@@ -408,6 +458,10 @@ private fun ContinueReadingCard(
 private fun HomeShelfCard(
     title: String,
     subtitle: String? = null,
+    feedback: HomeFeedback? = null,
+    onPreference: (HomeFeedbackPreference) -> Unit = {},
+    onAlreadyRead: () -> Unit = {},
+    onHidden: () -> Unit = {},
     cover: @Composable () -> Unit,
 ) {
     Column(
@@ -415,13 +469,17 @@ private fun HomeShelfCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         cover()
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            HomeFeedbackMenu(feedback, onPreference, onAlreadyRead, onHidden)
+        }
         if (subtitle != null) {
             Text(
                 text = subtitle,
@@ -435,6 +493,44 @@ private fun HomeShelfCard(
 }
 
 @Composable
+private fun HomeFeedbackMenu(
+    feedback: HomeFeedback?,
+    onPreference: (HomeFeedbackPreference) -> Unit,
+    onAlreadyRead: () -> Unit,
+    onHidden: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Text("⋮", style = MaterialTheme.typography.titleLarge)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text((if (feedback?.preference == HomeFeedbackPreference.MORE_LIKE_THIS) "✓ " else "") + stringResource(MR.strings.home_feedback_more_like_this)) },
+                onClick = {
+                    expanded = false
+                    onPreference(if (feedback?.preference == HomeFeedbackPreference.MORE_LIKE_THIS) HomeFeedbackPreference.NEUTRAL else HomeFeedbackPreference.MORE_LIKE_THIS)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text((if (feedback?.preference == HomeFeedbackPreference.NOT_INTERESTED) "✓ " else "") + stringResource(MR.strings.home_feedback_not_interested)) },
+                onClick = {
+                    expanded = false
+                    onPreference(if (feedback?.preference == HomeFeedbackPreference.NOT_INTERESTED) HomeFeedbackPreference.NEUTRAL else HomeFeedbackPreference.NOT_INTERESTED)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(if (feedback?.alreadyRead == true) MR.strings.home_feedback_mark_unread else MR.strings.home_feedback_already_read)) },
+                onClick = { expanded = false; onAlreadyRead() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(if (feedback?.hidden == true) MR.strings.home_feedback_show else MR.strings.home_feedback_hide)) },
+                onClick = { expanded = false; onHidden() },
+            )
+        }
+    }
+}
+
 private fun HomeMessageCard(message: String) {
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -491,6 +587,7 @@ class HomeViewModel(
     private val getManga: GetManga,
     private val getHistory: GetHistory,
     private val getUpdates: GetUpdates,
+    private val homeFeedbackRepository: HomeFeedbackRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(State())
@@ -499,6 +596,7 @@ class HomeViewModel(
     private var refreshJob: Job? = null
 
     init {
+        viewModelScope.launch { refreshFeedback() }
         viewModelScope.launch {
             getHistory.subscribeRecentlyRead()
                 .catch { logcat(LogPriority.ERROR, it) }
@@ -514,6 +612,61 @@ class HomeViewModel(
                 .collect { updates ->
                     _state.update { it.copy(readingUpdates = updates) }
                 }
+        }
+    }
+
+    fun setPreference(mangaId: Long, preference: HomeFeedbackPreference) {
+        updateFeedback(mangaId) { target ->
+            homeFeedbackRepository.setPreference(target.sourceId, target.remoteUrl, preference, Clock.System.now().toEpochMilliseconds())
+        }
+    }
+
+    fun setAlreadyRead(mangaId: Long, alreadyRead: Boolean) {
+        updateFeedback(mangaId) { target ->
+            homeFeedbackRepository.setAlreadyRead(target.sourceId, target.remoteUrl, alreadyRead, Clock.System.now().toEpochMilliseconds())
+        }
+    }
+
+    fun setHidden(mangaId: Long, hidden: Boolean) {
+        updateFeedback(mangaId) { target ->
+            homeFeedbackRepository.setHidden(target.sourceId, target.remoteUrl, hidden, Clock.System.now().toEpochMilliseconds())
+        }
+    }
+
+    private fun updateFeedback(mangaId: Long, write: suspend (HomeFeedbackTarget) -> HomeFeedbackWriteResult) {
+        viewModelScope.launch {
+            try {
+                val manga = getManga.await(mangaId)
+                if (manga == null) {
+                    _state.update { it.copy(feedbackNotice = FeedbackNotice.EntryMissing) }
+                    return@launch
+                }
+                when (write(manga.toHomeFeedbackTarget())) {
+                    HomeFeedbackWriteResult.Saved, HomeFeedbackWriteResult.NoChange ->
+                        _state.update { it.copy(feedbackNotice = null) }
+                    HomeFeedbackWriteResult.IncognitoBlocked ->
+                        _state.update { it.copy(feedbackNotice = FeedbackNotice.IncognitoBlocked) }
+                    HomeFeedbackWriteResult.SourceEntryMissing ->
+                        _state.update { it.copy(feedbackNotice = FeedbackNotice.EntryMissing) }
+                }
+                refreshFeedback()
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                logcat(LogPriority.ERROR, exception)
+                _state.update { it.copy(feedbackNotice = FeedbackNotice.Failed) }
+            }
+        }
+    }
+
+    private suspend fun refreshFeedback() {
+        try {
+            val attached = homeFeedbackRepository.getAll().mapNotNull { record ->
+                record.attachedMangaId?.let { it to record }
+            }.toMap()
+            _state.update { it.copy(feedbackByMangaId = attached) }
+        } catch (exception: Exception) {
+            logcat(LogPriority.ERROR, exception)
         }
     }
 
@@ -543,11 +696,19 @@ class HomeViewModel(
         val chapter: Chapter,
     )
 
+    enum class FeedbackNotice {
+        IncognitoBlocked,
+        EntryMissing,
+        Failed,
+    }
+
     data class State(
         val isLoading: Boolean = true,
         val readingItem: ReadingItem? = null,
         val hasError: Boolean = false,
         val recentlyRead: List<HistoryWithRelations> = emptyList(),
         val readingUpdates: List<UpdatesWithRelations> = emptyList(),
+        val feedbackByMangaId: Map<Long, HomeFeedback> = emptyMap(),
+        val feedbackNotice: FeedbackNotice? = null,
     )
 }
