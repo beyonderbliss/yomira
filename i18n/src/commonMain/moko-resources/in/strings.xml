@@ -17,6 +17,16 @@
     <string name="home_reading_updates">Pembaruan di pustaka</string>
     <string name="home_see_all">Lihat semua</string>
     <string name="home_refresh_error">Gagal memperbarui progres membaca. Menampilkan entri terakhir yang tersedia.</string>
+    <string name="home_feedback_more_like_this">Tampilkan lebih banyak seperti ini</string>
+    <string name="home_feedback_not_interested">Tidak tertarik</string>
+    <string name="home_feedback_already_read">Sudah dibaca</string>
+    <string name="home_feedback_mark_unread">Tandai belum dibaca</string>
+    <string name="home_feedback_hide">Sembunyikan dari Beranda</string>
+    <string name="home_feedback_show">Tampilkan di Beranda</string>
+    <string name="home_feedback_hidden_section">Disembunyikan dari Beranda</string>
+    <string name="home_feedback_incognito_blocked">Feedback tidak disimpan saat mode Incognito aktif.</string>
+    <string name="home_feedback_entry_missing">Entri manga ini sudah tidak tersedia. Feedback tidak disimpan.</string>
+    <string name="home_feedback_save_failed">Feedback gagal disimpan. Silakan coba lagi.</string>
     <string name="label_recent_updates">Pembaruan</string>
     <string name="label_backup">Pencadangan dan pemulihan</string>
     <string name="action_settings">Pengaturan</string>
