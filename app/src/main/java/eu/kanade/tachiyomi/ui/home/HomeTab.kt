@@ -790,12 +790,16 @@ class HomeViewModel(
                     getManga.await(requireNotNull(record.attachedMangaId))?.let { manga ->
                         HiddenFeedbackItem(manga, record)
                     }
+                } catch (exception: CancellationException) {
+                    throw exception
                 } catch (exception: Exception) {
                     logcat(LogPriority.ERROR, exception)
                     null
                 }
             }
             _state.update { it.copy(feedbackByMangaId = attached, hiddenFeedback = hidden) }
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
             logcat(LogPriority.ERROR, exception)
         }
