@@ -14,13 +14,9 @@ class HomeFeedbackTargetTest {
             url = "/manga/example",
         )
 
-        manga.toHomeFeedbackTarget() shouldMatch HomeFeedbackTarget(
-            sourceId = 42L,
-            remoteUrl = "/manga/example",
+        assertEquals(
+            HomeFeedbackTarget(sourceId = 42L, remoteUrl = "/manga/example"),
+            manga.toHomeFeedbackTarget(),
         )
-    }
-
-    private infix fun HomeFeedbackTarget.shouldMatch(expected: HomeFeedbackTarget) {
-        assertEquals(expected, this)
     }
 }
