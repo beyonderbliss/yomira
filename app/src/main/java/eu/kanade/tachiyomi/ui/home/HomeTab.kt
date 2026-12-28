@@ -147,8 +147,8 @@ fun HomeTab() {
 
                     if (visibleReadingItem != null || state.isLoading || state.hasError) {
                         HomeSection(
-                            title = stringResource(MR.strings.home_continue_reading),
-                        ) {
+                        title = stringResource(MR.strings.home_continue_reading),
+                    ) {
                         when {
                             visibleReadingItem != null -> {
                                 val item = requireNotNull(visibleReadingItem)
@@ -164,8 +164,15 @@ fun HomeTab() {
                                         )
                                     },
                                     feedback = state.feedbackByMangaId[item.manga.id],
-                                    onPreference = { viewModel.setPreference(item.manga.id, it) },
-                                    onAlreadyRead = { viewModel.setAlreadyRead(item.manga.id, !(state.feedbackByMangaId[item.manga.id]?.alreadyRead ?: false)) },
+                                    onPreference = {
+                                        viewModel.setPreference(item.manga.id, it)
+                                    },
+                                    onAlreadyRead = {
+                                        viewModel.setAlreadyRead(
+                                            item.manga.id,
+                                            !(state.feedbackByMangaId[item.manga.id]?.alreadyRead ?: false),
+                                        )
+                                    },
                                     onHidden = { viewModel.setHidden(item.manga.id, true) },
                                 )
                                 if (state.hasError) {
@@ -183,7 +190,6 @@ fun HomeTab() {
                             )
                         }
                     }
-
                     }
 
                     if (recentlyRead.isNotEmpty()) {
@@ -202,8 +208,15 @@ fun HomeTab() {
                                     HomeShelfCard(
                                         title = item.title,
                                         feedback = state.feedbackByMangaId[item.mangaId],
-                                        onPreference = { viewModel.setPreference(item.mangaId, it) },
-                                        onAlreadyRead = { viewModel.setAlreadyRead(item.mangaId, !(state.feedbackByMangaId[item.mangaId]?.alreadyRead ?: false)) },
+                                        onPreference = {
+                                            viewModel.setPreference(item.mangaId, it)
+                                        },
+                                        onAlreadyRead = {
+                                            viewModel.setAlreadyRead(
+                                                item.mangaId,
+                                                !(state.feedbackByMangaId[item.mangaId]?.alreadyRead ?: false),
+                                            )
+                                        },
                                         onHidden = { viewModel.setHidden(item.mangaId, true) },
                                         cover = {
                                             MangaCover.Book(
@@ -264,8 +277,12 @@ fun HomeTab() {
                                     HomeShelfCard(
                                         title = item.manga.title,
                                         feedback = item.feedback,
-                                        onPreference = { viewModel.setPreference(item.manga.id, it) },
-                                        onAlreadyRead = { viewModel.setAlreadyRead(item.manga.id, !item.feedback.alreadyRead) },
+                                        onPreference = {
+                                            viewModel.setPreference(item.manga.id, it)
+                                        },
+                                        onAlreadyRead = {
+                                            viewModel.setAlreadyRead(item.manga.id, !item.feedback.alreadyRead)
+                                        },
                                         onHidden = { viewModel.setHidden(item.manga.id, false) },
                                         cover = {
                                             MangaCover.Book(
@@ -734,8 +751,7 @@ class HomeViewModel(
                 }
                 when (write(manga.toHomeFeedbackTarget())) {
                     HomeFeedbackWriteResult.Saved,
-                    HomeFeedbackWriteResult.NoChange,
-                    -> _state.update { it.copy(feedbackNotice = null) }
+                    HomeFeedbackWriteResult.NoChange -> _state.update { it.copy(feedbackNotice = null) }
                     HomeFeedbackWriteResult.IncognitoBlocked ->
                         _state.update { it.copy(feedbackNotice = FeedbackNotice.IncognitoBlocked) }
                     HomeFeedbackWriteResult.SourceEntryMissing ->
