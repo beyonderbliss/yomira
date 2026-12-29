@@ -170,6 +170,28 @@ class HomePreferenceProfileTest {
     }
 
     @Test
+    fun `library membership comes from exact profile identity even when candidate snapshot is stale`() {
+        val libraryEntry = manga(7L, "/saved", "Saved title", favorite = true)
+        val staleCandidate = manga(7L, "/saved", "Saved title", favorite = false)
+        val profile = HomePreferenceProfileBuilder.build(listOf(libraryEntry), emptyList())
+        val identity = HomeSourceEntry(7L, "/saved")
+
+        HomeCandidatePolicy.evaluate(
+            staleCandidate,
+            profile,
+            HomeRecommendationSurface.UNREAD_DISCOVERY,
+        ) shouldBe HomeCandidateEligibility.Excluded(
+            setOf(HomeCandidateExclusion.ALREADY_IN_LIBRARY),
+        )
+        HomeRecommendationExplainer.explain(staleCandidate, profile) shouldBe listOf(
+            HomeRecommendationExplanation(
+                kind = HomeExplanationKind.SAVED_TO_LIBRARY,
+                evidenceEntries = listOf(identity),
+            ),
+        )
+    }
+
+    @Test
     fun `explanations retain exact source-entry provenance without title matching`() {
         val libraryEntry = manga(
             source = 10L,
