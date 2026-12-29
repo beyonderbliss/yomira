@@ -16,11 +16,6 @@ data class HomeSourceEntry(
     val remoteUrl: String,
 )
 
-enum class HomeEvidenceKind {
-    EXPLICIT_PREFERENCE,
-    CURATED_LIBRARY,
-}
-
 enum class HomeDescriptorKind {
     GENRE,
     AUTHOR,
@@ -258,7 +253,7 @@ object HomeCandidatePolicy {
             }
             if (
                 surface == HomeRecommendationSurface.UNREAD_DISCOVERY &&
-                candidate.favorite
+                (candidate.favorite || profile.curatedEntries.any { it.identity == identity })
             ) {
                 add(HomeCandidateExclusion.ALREADY_IN_LIBRARY)
             }
@@ -301,7 +296,7 @@ object HomeRecommendationExplainer {
             explanations += HomeRecommendationExplanation(HomeExplanationKind.MORE_LIKE_THIS)
         }
 
-        if (candidate.favorite) {
+        if (candidate.favorite || profile.curatedEntries.any { it.identity == identity }) {
             explanations += HomeRecommendationExplanation(
                 kind = HomeExplanationKind.SAVED_TO_LIBRARY,
                 evidenceEntries = listOf(identity),
