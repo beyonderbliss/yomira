@@ -1428,7 +1428,7 @@ The persistence branch now also includes:
 - Explicit rebind guarded by confirmation, stale old-pair detection, orphan status, target existence, target uniqueness, and both old/target Incognito policy checks. The source package snapshot allows the old policy to be evaluated even if its extension is no longer loaded.
 - Rebind preserves the feedback UUID and all three feedback dimensions, and updates source binding plus rebind timestamp in one SQL transaction.
 
-This completes the repository-level feedback lifecycle. The user-facing management UI and the local preference profile remain separate next slices.
+This completes the repository-level feedback lifecycle. The user-facing management UI remains a separate concern; the local preference profile implementation is documented in §24.
 
 
 ## 24. Local Home intelligence foundation v0.1 — implementation checkpoint
@@ -1448,13 +1448,13 @@ This completes the repository-level feedback lifecycle. The user-facing manageme
 
 - `HomeCandidatePolicy` applies hard exclusions before any future ranking.
 - Hidden and Not interested exclude the exact candidate on every recommendation surface.
-- Already read and existing library membership exclude candidates from Unread Discovery, but do not automatically exclude them from a Contextual surface.
+- Already read and existing library membership exclude candidates from Unread Discovery, but do not automatically exclude them from a Contextual surface. Library membership is checked against both the candidate snapshot and the profile's exact `(source_id, remote_url)` curated-entry identities, so a stale candidate favorite flag cannot bypass the exclusion.
 - More like this is retained as positive evidence; it does not override Hidden or Not interested.
 - The policy returns eligibility and explicit exclusion reasons only. It does not rank or score candidates.
 
 ### 24.3 Evidence explanations
 
-- `HomeRecommendationExplainer` can explain an exact More like this action, an existing library entry, or an exact source-attributed genre/author/artist descriptor shared with curated entries.
+- `HomeRecommendationExplainer` can explain an exact More like this action, an existing library entry (using the profile's exact source-entry identity as well as the candidate snapshot), or an exact source-attributed genre/author/artist descriptor shared with curated entries.
 - Descriptor explanations retain the exact source entries that supplied the evidence.
 - No title-only matching, cross-source work identity inference, popularity signal, or numeric relevance score is introduced.
 - Missing evidence produces no manufactured explanation.
@@ -1469,4 +1469,4 @@ This completes the repository-level feedback lifecycle. The user-facing manageme
 
 ### 24.5 Validation
 
-The new domain tests cover signal separation, descriptor provenance, orphan retention, Neutral handling, Empty/Partial/Usable coverage, combined hard exclusions, surface-specific Already read/library behavior, exact metadata explanation, and explicit positive explanation without metadata. CI on the exact PR head remains the validation gate before merge.
+The new domain tests cover signal separation, descriptor provenance, orphan retention, Neutral handling, Empty/Partial/Usable coverage, combined hard exclusions, surface-specific Already read/library behavior (including stale candidate snapshots), exact metadata explanation, and explicit positive explanation without metadata. Build & Test run #114 on exact PR head `af673fdcfb0183cfb72f4aedb1a87921d660bbc3` passed code formatting, unit tests, and SQLDelight migration verification.
