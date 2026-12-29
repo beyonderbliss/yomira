@@ -1,8 +1,8 @@
 # Home Personalization Foundation
 
-**Status:** Audit completed; design contract v0.2 (proposed, not implemented)
-**Baseline:** `main` at `4358879ab8176b4ed45c610aabf7aebd0dcd1804`
-**Working branch:** `feature/home-personalization-foundation`
+**Status:** Design contract v0.3; local profile, candidate eligibility, and evidence explanations implemented in `feature/home-intelligence-v01` pending validation/review.
+**Baseline:** `main` at `d81e2a8eeed106c482bc6e6d513fbd9d238c1d9b`
+**Working branch:** `feature/home-intelligence-v01`
 **Decision authority:** Nyx
 **Scope:** Existing local data, incognito boundary, signal semantics, and the minimum contract needed before implementing personalized Home recommendations.
 
@@ -10,7 +10,7 @@
 
 ## 1. Executive decision
 
-Yomira has enough local reading and library data to begin a conservative personalization foundation, but it does not yet have a trustworthy cross-source work identity or a dedicated explicit-feedback model.
+Yomira now has a dedicated local explicit-feedback model and enough curated library metadata to begin a conservative personalization foundation. It still does not have a trustworthy cross-source work identity.
 
 The first personalization implementation must therefore be **local, read-only, explainable, and conservative**:
 
@@ -21,7 +21,7 @@ The first personalization implementation must therefore be **local, read-only, e
 - Do not merge source-specific manga entries into one work without a separately verified identity mapping.
 - Keep the existing Home sections and reader functional when personalization has no data or fails.
 
-No recommendation engine, metadata provider, profile table, ranking weights, or Home UI is implemented by this design document.
+No persisted profile table, metadata provider, numeric ranking weights, recommendation selector, or personalized Home UI is included in v0.1. The profile is computed on demand from existing local repositories.
 
 ## 2. Repository audit — verified findings
 
@@ -219,7 +219,7 @@ This audit/design slice does not implement:
 2. **Persistence-boundary behavior — still requires a design decision.** A delayed page-progress save is moved to an application-scoped coroutine and can outlive the ReaderViewModel's delay job. A future fix must re-check the effective privacy state immediately before persistence and before completion side effects such as tracker progress updates. A reactive UI-state update alone is not sufficient. The exact concurrency guarantee when a preference changes at the same instant as a database write remains to be specified.
 3. **Focused privacy tests — absent in the inspected test tree.** The recursive repository tree contains no ReaderViewModel or incognito-specific test file. This is a bounded tree audit, not a claim that no indirect coverage exists. Any code fix should add focused tests for global and extension-specific transitions, delayed pending progress, app-scoped writes, history, and tracker side effects.
 4. **Tracker score provenance — completed.** The UI can set scores, but tracker binding/refresh also synchronizes remote scores and the local schema stores no origin. Tracker score remains excluded from v0.1.
-5. **Explicit feedback — product/model work remains.** No dedicated Yomira-local explicit preference model was found in the inspected schema. Define the meaning and lifecycle of controls such as “More like this”, “Not interested”, and “Hide” before adding storage.
+5. **Explicit feedback — implemented and merged.** The Yomira-owned feedback repository stores mutually exclusive preference stance plus independent Already read and Hidden dimensions, with exact source-entry identity and Incognito write policy. See the implementation checkpoints in §§22–23.
 6. **Manga Identity — architecture work remains.** The Home plan proposes an identity layer, but no canonical cross-source mapping is implemented. Define source mapping, provenance, confidence, and ambiguous-match confirmation before cross-source recommendations.
 
 No reader code change is authorized by this audit alone. The immediate safe output is to preserve the verified UI/control paths and the still-unverified active-session exposure as separate facts.
@@ -1415,7 +1415,7 @@ The repository slice contains local reads and the three state mutations: prefere
 
 ### 23.3 Next implementation slice
 
-The repository-level feedback lifecycle is complete: explicit orphan deletion, separately confirmed Clear All Home Feedback, and user-confirmed transactional rebind are implemented and covered by repository tests. The next slice is the read-only local preference profile from approved feedback and curated-interest inputs. Keep ranking weights, recommendation selection, UI management, metadata integration, and cross-source identity out of that profile-foundation slice unless separately approved.
+The repository-level feedback lifecycle is complete: explicit orphan deletion, separately confirmed Clear All Home Feedback, and user-confirmed transactional rebind are implemented and covered by repository tests. The next slice after the feedback lifecycle was the read-only local preference profile from approved feedback and curated-interest inputs. That slice is implemented in `feature/home-intelligence-v01`; its exact scope and remaining boundaries are recorded in §24.
 
 
 ### 23.4 Completed feedback lifecycle follow-up
@@ -1428,4 +1428,45 @@ The persistence branch now also includes:
 - Explicit rebind guarded by confirmation, stale old-pair detection, orphan status, target existence, target uniqueness, and both old/target Incognito policy checks. The source package snapshot allows the old policy to be evaluated even if its extension is no longer loaded.
 - Rebind preserves the feedback UUID and all three feedback dimensions, and updates source binding plus rebind timestamp in one SQL transaction.
 
-This completes the repository-level feedback lifecycle. The user-facing management UI and the local preference profile remain separate next slices.
+This completes the repository-level feedback lifecycle. The user-facing management UI remains a separate concern; the local preference profile implementation is documented in §24.
+
+
+## 24. Local Home intelligence foundation v0.1 — implementation checkpoint
+
+**Working branch:** `feature/home-intelligence-v01`, based on the post-PR #13 `main` head `d81e2a8eeed106c482bc6e6d513fbd9d238c1d9b`.
+
+### 24.1 Implemented domain projection
+
+- `HomePreferenceProfileBuilder` builds a deterministic, in-memory projection from `MangaRepository.getFavorites()` and `HomeFeedbackRepository.getAll()`.
+- The projection keeps explicit preference evidence separate from curated library entries and source-provided descriptors.
+- Descriptors retain their evidence source-entry list. Genre, author, and artist values are trimmed and grouped case-insensitively for descriptor comparison; source-entry identity itself remains exact and is never URL-normalized.
+- Orphaned explicit feedback remains attached to its exact source-entry identity. It is not rebound to a different entry or silently discarded.
+- Neutral feedback is not treated as an explicit preference. Not interested and Hidden remain separate exclusion reasons. Already read remains an independent eligibility correction.
+- Coverage is classified as Empty, Partial, or Usable. No persisted profile table or duplicate source of truth is introduced.
+
+### 24.2 Candidate eligibility
+
+- `HomeCandidatePolicy` applies hard exclusions before any future ranking.
+- Hidden and Not interested exclude the exact candidate on every recommendation surface.
+- Already read and existing library membership exclude candidates from Unread Discovery, but do not automatically exclude them from a Contextual surface. Library membership is checked against both the candidate snapshot and the profile's exact `(source_id, remote_url)` curated-entry identities, so a stale candidate favorite flag cannot bypass the exclusion.
+- More like this is retained as positive evidence; it does not override Hidden or Not interested.
+- The policy returns eligibility and explicit exclusion reasons only. It does not rank or score candidates.
+
+### 24.3 Evidence explanations
+
+- `HomeRecommendationExplainer` can explain an exact More like this action, an existing library entry (using the profile's exact source-entry identity as well as the candidate snapshot), or an exact source-attributed genre/author/artist descriptor shared with curated entries.
+- Descriptor explanations retain the exact source entries that supplied the evidence.
+- No title-only matching, cross-source work identity inference, popularity signal, or numeric relevance score is introduced.
+- Missing evidence produces no manufactured explanation.
+
+### 24.4 Boundaries deliberately retained
+
+- The profile reads favorites and feedback only. It does not read progress, completion, history, bookmarks, duration, categories, notes, or tracker scores.
+- The profile is computed on demand; there is no cache, migration, profile persistence, network request, external metadata provider, or AI call.
+- This domain slice is not yet wired into Home UI and does not change existing Home shelves.
+- Ranking, candidate retrieval, tie-breaking, diversity, freshness, exploration policy, and recommendation validation remain separate decisions.
+- Existing Home and Reader behavior must remain usable if profile retrieval is empty or unavailable.
+
+### 24.5 Validation
+
+The new domain tests cover signal separation, descriptor provenance, orphan retention, Neutral handling, Empty/Partial/Usable coverage, combined hard exclusions, surface-specific Already read/library behavior (including stale candidate snapshots), exact metadata explanation, and explicit positive explanation without metadata. Build & Test run #114 on exact PR head `af673fdcfb0183cfb72f4aedb1a87921d660bbc3` passed code formatting, unit tests, and SQLDelight migration verification.
